@@ -191,7 +191,24 @@ void C_connection::c_analyse(int recvSize)
     }
     std::cout << "komenda: " << m_str_buf << " command.size() " << command.size() << std::endl;
 #endif
-    m_str_buf = m_mainCommandHandler->run(command, context);
+    try
+    {
+        m_str_buf = m_mainCommandHandler->run(command, context);
+    }
+    catch (const std::exception &e)
+    {
+        log_file_mutex.mutex_lock();
+        log_file_cout << ERROR << "command exception: " << e.what() << std::endl;
+        log_file_mutex.mutex_unlock();
+        m_str_buf = std::string("error: ") + e.what();
+    }
+    catch (...)
+    {
+        log_file_mutex.mutex_lock();
+        log_file_cout << ERROR << "command unknown exception" << std::endl;
+        log_file_mutex.mutex_unlock();
+        m_str_buf = "error: unknown exception";
+    }
 }
 
 std::string C_connection::dump() const

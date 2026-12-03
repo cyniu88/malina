@@ -587,3 +587,24 @@ TEST_F(bit_fixture, recuperation_base)
 // {
    
 // }
+
+TEST_F(bit_fixture, light_room_statss_wrong_command_via_tcp)
+{
+    std::string bulbCfg("../config/bulb_config.json");
+    test_context.main_house_room_handler->loadConfig(bulbCfg);
+
+    const int s = connectAndLogin();
+
+    // "light room statss" (podwójne 's') — v.at(3) rzuca std::out_of_range,
+    // serwer powinien zwrocic blad i kontynuowac dzialanie (nie zamykac polaczenia)
+    std::string toCheck = send_receive(s, "light room statss", m_lastKey);
+    std::cout << "light room statss ret: " << toCheck << std::endl;
+
+    EXPECT_THAT(toCheck, testing::HasSubstr("error"));
+    EXPECT_TRUE(useful_F::workServer);
+
+    toCheck = send_receive(s, "exit", m_lastKey);
+    EXPECT_THAT(toCheck, testing::HasSubstr("END"));
+
+    disconnectAndStop(s);
+}
