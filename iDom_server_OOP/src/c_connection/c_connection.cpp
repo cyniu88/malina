@@ -197,15 +197,29 @@ void C_connection::c_analyse(int recvSize)
     }
     catch (const std::exception &e)
     {
+        std::string cmdDump;
+        for (const auto &token : command)
+        {
+            cmdDump += "[" + token + "]";
+        }
         log_file_mutex.mutex_lock();
-        log_file_cout << ERROR << "command exception: " << e.what() << std::endl;
+        log_file_cout << ERROR << "command exception: " << e.what()
+                      << " | command: " << cmdDump
+                      << " | tokens: " << command.size() << std::endl;
         log_file_mutex.mutex_unlock();
         m_str_buf = std::string("error: ") + e.what();
     }
     catch (...)
     {
+        std::string cmdDump;
+        for (const auto &token : command)
+        {
+            cmdDump += "[" + token + "]";
+        }
         log_file_mutex.mutex_lock();
-        log_file_cout << ERROR << "command unknown exception" << std::endl;
+        log_file_cout << ERROR << "command unknown exception"
+                      << " | command: " << cmdDump
+                      << " | tokens: " << command.size() << std::endl;
         log_file_mutex.mutex_unlock();
         m_str_buf = "error: unknown exception";
     }
