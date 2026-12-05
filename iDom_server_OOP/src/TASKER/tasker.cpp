@@ -56,9 +56,24 @@ int TASKER::runTasker()
         {
             auto v = useful_F::split(kk.second, ' ');
 
-            if (v.at(1) == "button")
+            if (v.size() < 2)
             {
-                context->main_house_room_handler->executeButtonComand(std::stoul(v.at(3)), v.at(2), &commandMQTT);
+                log_file_mutex.mutex_lock();
+                log_file_cout << WARNING << "TASKER: zbyt krotka wiadomosc MQTT (brak spacji): '" << kk.second << "'" << std::endl;
+                log_file_mutex.mutex_unlock();
+            }
+            else if (v.at(1) == "button")
+            {
+                if (v.size() < 4)
+                {
+                    log_file_mutex.mutex_lock();
+                    log_file_cout << WARNING << "TASKER: za malo pol w komunikacie button: '" << kk.second << "'" << std::endl;
+                    log_file_mutex.mutex_unlock();
+                }
+                else
+                {
+                    context->main_house_room_handler->executeButtonComand(std::stoul(v.at(3)), v.at(2), &commandMQTT);
+                }
             }
             else
             {
