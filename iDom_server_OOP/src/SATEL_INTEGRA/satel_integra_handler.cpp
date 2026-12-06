@@ -6,6 +6,7 @@
 #include "../functions/functions.h"
 #include "satel_integra_handler.h"
 #include "../iDomTools/idomtools_interface.h"
+#include "../HOUSE/house_room_handler.h"
 
 using namespace std::chrono_literals;
 
@@ -40,6 +41,10 @@ void SATEL_INTEGRA_HANDLER::checkSatel()
         return;
     }
     int sensorID = 1;
+
+    if (context->main_house_room_handler)
+        context->main_house_room_handler->beginSatelCycle();
+
     for (const auto &d : dataOut)
     {
         auto bs = std::bitset<8>(d);
@@ -65,6 +70,9 @@ void SATEL_INTEGRA_HANDLER::checkSatel()
             ++sensorID;
         }
     }
+
+    if (context->main_house_room_handler)
+        context->main_house_room_handler->endSatelCycle();
 }
 
 void SATEL_INTEGRA_HANDLER::checkAlarm(STATE &st)

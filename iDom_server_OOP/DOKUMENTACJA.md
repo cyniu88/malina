@@ -23,6 +23,7 @@
 14. [Biblioteki pomocnicze (libs/)](#14-biblioteki-pomocnicze-libs)
 15. [Pliki robocze i logi](#15-pliki-robocze-i-logi)
 16. [Stany programu i graceful shutdown](#16-stany-programu-i-graceful-shutdown)
+17. [Historia wywołań czujników ruchu Satel](#17-historia-wywołań-czujników-ruchu-satel)
 
 ---
 
@@ -521,6 +522,8 @@ Format: spacja jako separator tokenów, np. `MPD start 3`
 | `recuperator` | `recuperator set speed <speed>` | Ustaw prędkość: `away/low/medium/high` |
 | `recuperator` | `recuperator set away [<czas> <jednostka>]` | Tryb away |
 | `recuperator` | `recuperator set boost <czas> <jednostka>` | Tryb boost |
+| `sensor_history` | `sensor_history` | Historia wywołań czujników ruchu (ostatnie 20) |
+| `sensor_history` | `sensor_history <liczba>` | Historia wywołań czujników ruchu (ostatnie `<liczba>`) |
 
 ### Polecenia ROOT (commandHandlerRoot) – dodatkowe
 
@@ -813,3 +816,125 @@ Rozbudowana wersja `main()` (aktualnie zakomentowana) implementuje watchdoga:
 
 *Dokumentacja wygenerowana na podstawie analizy kodu źródłowego.*  
 *Projekt: iDom_server_OOP | Język: C++20 | Platforma: Raspberry Pi / Linux*
+
+---
+
+## 17. Historia wywołań czujników ruchu Satel
+
+### Opis mechanizmu
+
+Po każdym cyklu odpytywania centrali (`checkSatel()`, co 1 sekundę) handler porównuje aktualnie aktywne wejścia z zestawem aktywnych w poprzednim cyklu. Rejestruje zdarzenie tylko gdy wejście przechodzi ze stanu **nieaktywne → aktywne** (zbocze narastające). Dzięki temu powtarzające się bity aktywne w kolejnych cyklach nie generują duplikatów.
+
+Dane zdarzenia:
+
+```json
+{
+  "sensor_id": 12,
+  "sensor_name": "Salon",
+  "timestamp": 1765014135
+}
+```
+
+### Pliki
+
+| Plik | Rola |
+|---|---|
+| `src/SATEL_INTEGRA/satel_sensor_history.h` | Deklaracja klasy `SatelSensorHistory` i struktury `SatelSensorEvent` |
+| `src/SATEL_INTEGRA/satel_sensor_history.cpp` | Implementacja: `processCycle()`, `getHistoryText()`, `load()`, `save()` |
+| `src/HOUSE/house_room_handler.h/.cpp` | Nowe metody `beginSatelCycle()`, `endSatelCycle()` i pole `m_satelSensorHistory` |
+| `src/SATEL_INTEGRA/satel_integra_handler.cpp` | Wywołanie `beginSatelCycle()` / `endSatelCycle()` wokół pętli bitowej |
+| `src/command/commandClass/command_sensor_history.h/.cpp` | Klasa komendy `sensor_history` |
+| `src/command/commandhandler.cpp` | Rejestracja komendy w mapie komend |
+
+### Miejsce przechowywania historii
+
+Historia jest zapisywana w pliku JSON.
+
+Domyślna ścieżka: `/mnt/ramdisk/satel_sensor_history.json`
+
+Jeśli w konfiguracji serwera ustawiony jest `saveFilePath` (np. `/mnt/ramdisk/iDom_state.json`), plik historii trafia do tego samego katalogu jako `satel_sensor_history.json`.
+
+Format pliku:
+
+```json
+{
+    "sensor_history": [
+        {
+            "sensor_id": 12,
+            "sensor_name": "Salon",
+            "timestamp": 1765014135
+        },
+        {
+            "sensor_id": 14,
+            "sensor_name": "Kuchnia",
+            "timestamp": 1765014022
+        }
+    ]
+}
+```
+
+Plik jest nadpisywany po każdym nowym zdarzeniu. Historia przechowuje maksymalnie 1000 ostatnich wpisów.
+
+### Komenda `sensor_history`
+
+| Polecenie | Opis |
+|---|---|
+| `sensor_history` | Ostatnie 20 wywołań czujników ruchu |
+| `sensor_history <liczba>` | Ostatnie `<liczba>` wywołań |
+
+Przykładowe wywołanie:
+
+```
+sensor_history
+```
+
+Przykładowa odpowiedź:
+
+```
+Historia wywołań czujników ruchu:
+
+06.12.2026 08:42:15 - Salon (ID: 12)
+06.12.2026 08:35:22 - Kuchnia (ID: 14)
+06.12.2026 08:12:03 - Korytarz (ID: 8)
+06.12.2026 07:55:41 - Garaż (ID: 19)
+```
+
+Gdy historia jest pusta:
+
+```
+Brak zarejestrowanych wywołań czujników ruchu.
+```
+
+Gdy ID czujnika nie jest znane w konfiguracji pokoi:
+
+```
+06.12.2026 08:42:15 - Nieznany czujnik (ID: 99)
+```
+
+### Mapowanie ID czujnika na nazwę
+
+Mapa `m_satelIdMap` w `house_room_handler` jest budowana podczas wczytywania `bulb_config.json`. Każde pole `satelSensorID` tablicy w sekcji pokoju mapuje numery wejść centrali na obiekt `ROOM`. Pole `m_name` obiektu `ROOM` jest nazwą pokoju wyświetlaną w historii.
+
+Przykładowy fragment `bulb_config.json`:
+
+```json
+{
+  "salon": {
+    "name": "Salon",
+    "satelSensorID": [12],
+    "bulb": { ... }
+  }
+}
+```
+
+### Testy
+
+Testy jednostkowe i integracyjne dodane w:
+
+| Plik | Zakres testów |
+|---|---|
+| `src/SATEL_INTEGRA/BT/satel_sensor_history_BT.cpp` | 12 testów klasy `SatelSensorHistory` |
+| `src/command/commandClass/TEST/command_sensor_history_BT.cpp` | 8 testów komendy `sensor_history` |
+
+Testy korzystają z Google Test / Google Mock, plików tymczasowych (`/tmp/`) i nie wymagają połączenia z centralą Satel.
+

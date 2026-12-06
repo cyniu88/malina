@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 
 #include "../idom_api.h"
 #include "json.hpp"
@@ -10,6 +11,7 @@
 #include "room.h"
 #include "../libs/circular_buffer/circular_buffer.h"
 #include "../libs/blocking_queue/blocking_queue.h"
+#include "../SATEL_INTEGRA/satel_sensor_history.h"
 
 class CommandHandlerMQTT;
 struct thread_context;
@@ -30,7 +32,10 @@ class house_room_handler : public iDom_API
 
     Circular_buffer m_circBuffSatelSensorId;
 
+    std::set<int> m_currentCycleActiveSensors; ///< aktywne wejścia w bieżącym cyklu
+
 public:
+    std::unique_ptr<SatelSensorHistory> m_satelSensorHistory; ///< historia wywołań czujników ruchu
     BlockingQueue<BULB_STATUS> m_bulbStatus;
 
     std::map<int, std::map<std::string, std::vector<std::string>>> m_buttonConfig;
@@ -67,6 +72,18 @@ public:
     void executeButtonComand(const unsigned int buttonID, const std::string &action, CommandHandlerMQTT *commandMQTTptr);
 
     void satelSensorActive(int sensorID);
+
+    /**
+     * Wywoływana przez SATEL_INTEGRA_HANDLER przed każdą pętlą po bitach ramki.
+     * Czyści zbiór aktywnych czujników bieżącego cyklu.
+     */
+    void beginSatelCycle();
+
+    /**
+     * Wywoływana przez SATEL_INTEGRA_HANDLER po pętli po bitach ramki.
+     * Przekazuje zebrane aktywne ID do SatelSensorHistory (wykrycie zbocza 0→1).
+     */
+    void endSatelCycle();
 
     void turnOffUnexpectedBulb();
 

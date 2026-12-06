@@ -12,6 +12,21 @@ house_room_handler::house_room_handler(thread_context *context)
     m_bulbStatus.SetCapacity(100);
     m_className.insert(0, typeid(this).name());
     this->context = context;
+
+    // Ścieżka do pliku historii czujników
+    std::string historyPath = "/mnt/ramdisk/satel_sensor_history.json";
+    if (context && context->server_settings &&
+        context->server_settings->_server.saveFilePath != "NULL" &&
+        !context->server_settings->_server.saveFilePath.empty())
+    {
+        std::string base = context->server_settings->_server.saveFilePath;
+        auto pos = base.find_last_of("/\\");
+        if (pos != std::string::npos)
+            historyPath = base.substr(0, pos + 1) + "satel_sensor_history.json";
+    }
+    m_satelSensorHistory = std::make_unique<SatelSensorHistory>(historyPath);
+    m_satelSensorHistory->load();
+
     iDom_API::addToMap(m_className, this);
 }
 
@@ -366,6 +381,27 @@ void house_room_handler::satelSensorActive(int sensorID)
 {
     m_satelIdMap.at(sensorID)->satelSensorActive();
     m_circBuffSatelSensorId.put(sensorID);
+    m_currentCycleActiveSensors.insert(sensorID);
+}
+
+void house_room_handler::beginSatelCycle()
+{
+    m_currentCycleActiveSensors.clear();
+}
+
+void house_room_handler::endSatelCycle()
+{
+    if (!m_satelSensorHistory)
+        return;
+
+    m_satelSensorHistory->processCycle(
+        m_currentCycleActiveSensors,
+        [this](int id) -> std::string
+        {
+            if (m_satelIdMap.contains(id))
+                return m_satelIdMap.at(id)->m_name;
+            return "Nieznany czujnik";
+        });
 }
 
 void house_room_handler::turnOffUnexpectedBulb()

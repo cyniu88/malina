@@ -71,6 +71,7 @@ set(SOURCE_FILES
     src/command/commandClass/command_help.cpp
     src/command/commandClass/command_idom.cpp
     src/command/commandClass/command_recuperator.cpp
+    src/command/commandClass/command_sensor_history.cpp
     src/command/commandClass/command_light.cpp
     src/command/commandClass/command_log.cpp
     src/command/commandClass/command_mpd.cpp
@@ -114,6 +115,7 @@ set(SOURCE_FILES
     src/RADIO_433_eq/radio_button.cpp
     src/SATEL_INTEGRA/satel_integra.cpp
     src/SATEL_INTEGRA/satel_integra_handler.cpp
+    src/SATEL_INTEGRA/satel_sensor_history.cpp
     src/SerialPi/serialpi.cpp
     src/SerialPi/wiringSerial.c
     src/TASKER/tasker.cpp

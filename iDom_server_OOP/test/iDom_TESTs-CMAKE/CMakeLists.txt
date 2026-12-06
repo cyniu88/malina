@@ -104,6 +104,8 @@ set(LIBS_SRC
     "../../src/SATEL_INTEGRA/BT/test.cpp"
     "../../src/SATEL_INTEGRA/satel_integra_handler.cpp"
     "../../src/SATEL_INTEGRA/BT/satel_integra_stub.cpp"
+    "../../src/SATEL_INTEGRA/satel_sensor_history.cpp"
+    "../../src/SATEL_INTEGRA/BT/satel_sensor_history_BT.cpp"
     "../../src/HTTP/test/http_BT.cpp"
     "../../src/HTTP/http.cpp"
     "../../src/dbClient/db-client.cpp"

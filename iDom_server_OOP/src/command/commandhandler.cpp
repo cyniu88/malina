@@ -13,6 +13,7 @@
 #include "commandClass/command_uptime.h"
 #include "commandClass/commandexit.h"
 #include "commandClass/commandtest.h"
+#include "commandClass/command_sensor_history.h"
 
 commandHandler::commandHandler(thread_context * context)
 {
@@ -54,6 +55,9 @@ commandHandler::commandHandler(thread_context * context)
 
     std::unique_ptr <command> shed(new command_shed("shed"));
     commandMap.insert(std::make_pair(shed->getCommandName(), std::move(shed)));
+
+    std::unique_ptr<command> sensorHistory(new command_sensor_history("sensor_history"));
+    commandMap.insert(std::make_pair(sensorHistory->getCommandName(), std::move(sensorHistory)));
 
     this->context = context;
 }
