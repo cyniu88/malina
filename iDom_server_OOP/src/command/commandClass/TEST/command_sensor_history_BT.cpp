@@ -65,6 +65,9 @@ private:
     std::string    m_historyPath;
 
 protected:
+    std::string help() { return m_cmd->help(); }
+
+protected:
     // Dodaje zdarzenie bezpośrednio do historii
     void addEvent(int id, const std::string &name,
                   std::time_t ts = std::chrono::system_clock::to_time_t(
@@ -184,7 +187,7 @@ TEST_F(command_sensor_history_fixture, ResultsSortedNewestFirst)
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, HelpContainsDescription)
 {
-    auto help = m_cmd->help();
-    EXPECT_THAT(help, testing::HasSubstr("sensor_history"));
-    EXPECT_THAT(help, testing::HasSubstr("historia"));
+    auto h = help();
+    EXPECT_THAT(h, testing::HasSubstr("sensor_history"));
+    EXPECT_THAT(h, testing::HasSubstr("historia"));
 }
