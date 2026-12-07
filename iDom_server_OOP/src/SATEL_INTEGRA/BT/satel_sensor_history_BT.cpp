@@ -1,24 +1,40 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 
 #include "../satel_sensor_history.h"
 
 // ---------------------------------------------------------------------------
 // Pomocnicze narzędzie: tymczasowy plik na czas testu
+// Używa mkdtemp() zamiast /tmp bezpośrednio — bezpieczne uprawnienia (0700)
 // ---------------------------------------------------------------------------
 class TempFile
 {
 public:
-    TempFile() : m_path("/tmp/satel_sensor_history_test_" + std::to_string(std::time(nullptr)) + ".json") {}
-    ~TempFile() { std::filesystem::remove(m_path); }
+    TempFile()
+    {
+        char tmpl[] = "/tmp/satel_sensor_history_XXXXXX";
+        char *dir = mkdtemp(tmpl);
+        if (dir == nullptr)
+            throw std::runtime_error("mkdtemp failed");
+        m_dir  = dir;
+        m_path = m_dir + "/data.json";
+    }
+    ~TempFile()
+    {
+        std::filesystem::remove(m_path);
+        std::filesystem::remove(m_dir);
+    }
     const std::string &path() const { return m_path; }
 
 private:
+    std::string m_dir;
     std::string m_path;
 };
 

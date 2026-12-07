@@ -21,17 +21,17 @@ VERSION=$(echo "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d '"' -f 4)
 DOWNLOAD_URL=$(echo "$RELEASE_JSON" | grep '"browser_download_url"' | grep 'arm64' | head -1 | cut -d '"' -f 4)
 BINARY_NAME=$(basename "$DOWNLOAD_URL")
 
-[ -z "$VERSION" ]      && error "Nie znaleziono tagu wersji w odpowiedzi GitHub."
-[ -z "$DOWNLOAD_URL" ] && error "Nie znaleziono URL do pobrania."
+[[ -z "$VERSION" ]]      && error "Nie znaleziono tagu wersji w odpowiedzi GitHub."
+[[ -z "$DOWNLOAD_URL" ]] && error "Nie znaleziono URL do pobrania."
 
 info "Najnowsza wersja: ${VERSION}"
 info "Plik:            ${BINARY_NAME}"
 
 # ── sprawdź czy już mamy tę wersję ──────────────────────
 CURRENT_LINK="${INSTALL_DIR}/iDom_server"
-if [ -L "$CURRENT_LINK" ]; then
+if [[ -L "$CURRENT_LINK" ]]; then
     CURRENT=$(readlink "$CURRENT_LINK" | xargs basename)
-    if [ "$CURRENT" = "$BINARY_NAME" ]; then
+    if [[ "$CURRENT" == "$BINARY_NAME" ]]; then
         info "Już masz najnowszą wersję (${VERSION}). Nic do roboty."
         exit 0
     else
@@ -50,7 +50,7 @@ chmod +x "$DEST"
 info "Pobrano: ${DEST}"
 
 # ── zatrzymaj serwis (jeśli skonfigurowany) ─────────────
-if [ -n "$SERVICE_NAME" ] && systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+if [[ -n "$SERVICE_NAME" ]] && systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     info "Zatrzymuję serwis ${SERVICE_NAME}..."
     sudo systemctl stop "$SERVICE_NAME"
 fi
@@ -60,7 +60,7 @@ ln -sf "$DEST" "$CURRENT_LINK"
 info "Symlink: ${CURRENT_LINK} → ${DEST}"
 
 # ── uruchom serwis (jeśli skonfigurowany) ───────────────
-if [ -n "$SERVICE_NAME" ] && systemctl list-unit-files "${SERVICE_NAME}.service" &>/dev/null; then
+if [[ -n "$SERVICE_NAME" ]] && systemctl list-unit-files "${SERVICE_NAME}.service" &>/dev/null; then
     info "Uruchamiam serwis ${SERVICE_NAME}..."
     sudo systemctl start "$SERVICE_NAME"
     sleep 1

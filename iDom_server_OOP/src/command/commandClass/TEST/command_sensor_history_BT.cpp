@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
+#include <cstring>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -16,10 +18,15 @@ class command_sensor_history_fixture : public ::testing::Test
 {
 public:
     command_sensor_history_fixture()
-        : m_cmd(std::make_unique<command_sensor_history>("sensor_history")),
-          m_historyPath("/tmp/cmd_sensor_history_test.json")
+        : m_cmd(std::make_unique<command_sensor_history>("sensor_history"))
     {
-        std::filesystem::remove(m_historyPath);
+        // Bezpieczny katalog tymczasowy zamiast przewidywalnej ścieżki /tmp
+        char tmpl[] = "/tmp/cmd_sensor_history_XXXXXX";
+        char *dir = mkdtemp(tmpl);
+        if (dir == nullptr)
+            throw std::runtime_error("mkdtemp failed");
+        m_tmpDir     = dir;
+        m_historyPath = m_tmpDir + "/history.json";
 
         // Minimalny kontekst
         m_ctx.server_settings = &m_cfg;
@@ -36,12 +43,14 @@ public:
     ~command_sensor_history_fixture() override
     {
         std::filesystem::remove(m_historyPath);
+        std::filesystem::remove(m_tmpDir);
     }
 
 protected:
     std::unique_ptr<command_sensor_history> m_cmd;
     thread_context m_ctx;
     CONFIG_JSON m_cfg;
+    std::string m_tmpDir;
     std::string m_historyPath;
 
     // Dodaje zdarzenie bezpośrednio do historii
