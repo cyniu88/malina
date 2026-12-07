@@ -51,6 +51,9 @@ std::string MENU_KODI::sendCommandToKodi(const std::string &command, const std::
     curl_easy_setopt(hnd, CURLOPT_CUSTOMREQUEST, "POST");
     curl_easy_setopt(hnd, CURLOPT_TCP_KEEPALIVE, 1L);
     curl_easy_setopt(hnd, CURLOPT_PORT, 8080);
+    curl_easy_setopt(hnd, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(hnd, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(hnd, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
     // curl_easy_setopt(hnd, CURLOPT_WRITEDATA, &readBuffer);
 
     curl_easy_perform(hnd);

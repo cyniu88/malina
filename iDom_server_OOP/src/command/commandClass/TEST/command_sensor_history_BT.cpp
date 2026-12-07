@@ -31,9 +31,10 @@ public:
     command_sensor_history_fixture()
     {
         // Bezpieczny katalog tymczasowy — mkdtemp tworzy z uprawnieniami 0700
-        std::array<char, 32> tmpl{};
-        const char *src = "/tmp/cmd_sens_hist_XXXXXX";
-        std::copy(src, src + std::strlen(src), tmpl.begin());
+        const auto base = std::filesystem::temp_directory_path() / "cmd_sens_hist_XXXXXX";
+        std::array<char, 64> tmpl{};
+        const std::string s = base.string();
+        std::copy(s.begin(), s.end(), tmpl.begin());
 
         const char *dir = mkdtemp(tmpl.data());
         if (dir == nullptr)
