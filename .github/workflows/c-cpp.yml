@@ -60,11 +60,12 @@ jobs:
         llvm-profdata merge -o test.profdata default.profraw
         llvm-cov report ./iDom_TESTs-CMAKE -instr-profile=test.profdata -use-color
 
-  # ─────────────────────────────────────────────────────────────────
-  # JOB 2: Build ARM via QEMU + arm32v7/ubuntu (natywny ARM w Docker)
-  # ─────────────────────────────────────────────────────────────────
+  # ──────────────────────────────────────────────────────────────────────
+  # JOB 2: Build ARM64 via QEMU + arm64v8/debian:bookworm
+  #         Dokładnie ta sama platforma co Raspberry Pi (aarch64, Debian 12)
+  # ──────────────────────────────────────────────────────────────────────
   build-arm:
-    name: Build ARM (Raspberry Pi) via QEMU
+    name: Build ARM64 (Raspberry Pi, Debian Bookworm)
     runs-on: ubuntu-latest
     needs: test
     permissions:
@@ -86,11 +87,11 @@ jobs:
         echo "version=${VERSION}" >> $GITHUB_OUTPUT
         echo "Wersja: ${VERSION}"
 
-    # Rejestruje QEMU — pozwala uruchamiać binaria ARM na x86
+    # QEMU pozwala uruchamiać kontenery arm64 na x86 maszynie GitHub
     - name: Set up QEMU
       uses: docker/setup-qemu-action@v3
       with:
-        platforms: arm
+        platforms: arm64
 
     - name: Prepare ramdisk and tty (wymagane przez cmake iDom)
       run: |
@@ -98,50 +99,53 @@ jobs:
         sudo touch /dev/tty0
         sudo chmod 777 /mnt/ramdisk /dev/tty0
 
-    # Uruchamiamy arm32v7/ubuntu — wszystko kompiluje się natywnie dla ARM
-    - name: Build ARM binary in arm32v7/ubuntu container
+    # arm64v8/debian:bookworm = identyczna platforma jak Pi z Debian 12
+    # Te same wersje bibliotek, ten sam ABI
+    - name: Build ARM64 binary in arm64v8/debian:bookworm container
       run: |
         docker run --rm \
-          --platform linux/arm/v7 \
+          --platform linux/arm64 \
           -v "${{ github.workspace }}:/work" \
           -v "/mnt/ramdisk:/mnt/ramdisk" \
           -v "/dev/tty0:/dev/tty0" \
-          arm32v7/ubuntu:22.04 \
+          arm64v8/debian:bookworm \
           bash -c "
             set -e
             export DEBIAN_FRONTEND=noninteractive
 
-            echo '── instalacja narzędzi i bibliotek ARM ──'
+            echo '── instalacja narzędzi i bibliotek (arm64, Debian Bookworm) ──'
             apt-get update -qq
             apt-get install -y -qq \
               cmake make g++ git \
               libcurl4-openssl-dev \
               libmosquitto-dev \
               libmpdclient-dev \
-              libi2c-dev
+              libi2c-dev \
+              libssl-dev \
+              libpthread-stubs0-dev
 
             echo '── konfiguracja cmake ──'
             cd /work
-            cmake ./iDom_server_OOP -B build-arm
+            cmake ./iDom_server_OOP -B build-arm64
 
             echo '── kompilacja ──'
-            cmake --build build-arm -j\$(nproc)
+            cmake --build build-arm64 -j\$(nproc)
 
             echo '── gotowe ──'
-            file build-arm/iDom_server-CMAKE
+            file build-arm64/iDom_server-CMAKE
           "
 
     - name: Rename binary with version
       run: |
         VERSION=${{ steps.version.outputs.version }}
-        cp build-arm/iDom_server-CMAKE iDom_server-${VERSION}-armhf
-        file iDom_server-${VERSION}-armhf
+        cp build-arm64/iDom_server-CMAKE iDom_server-${VERSION}-arm64
+        file iDom_server-${VERSION}-arm64
 
     - name: Upload artifact (każdy push)
       uses: actions/upload-artifact@v4
       with:
-        name: iDom-arm-${{ steps.version.outputs.version }}
-        path: iDom_server-${{ steps.version.outputs.version }}-armhf
+        name: iDom-arm64-${{ steps.version.outputs.version }}
+        path: iDom_server-${{ steps.version.outputs.version }}-arm64
         retention-days: 30
 
     - name: Create GitHub Release
@@ -153,7 +157,7 @@ jobs:
         body: |
           ## iDom Server – ${{ steps.version.outputs.version }}
 
-          Binarka skompilowana dla **Raspberry Pi (ARM armhf)**.
+          Binarka skompilowana dla **Raspberry Pi (ARM64, Debian Bookworm)**.
 
           ### Instalacja na Pi:
           ```bash
@@ -161,11 +165,11 @@ jobs:
           ./update_idom.sh
 
           # Lub ręcznie:
-          wget https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/iDom_server-${{ steps.version.outputs.version }}-armhf
-          chmod +x iDom_server-${{ steps.version.outputs.version }}-armhf
-          ./iDom_server-${{ steps.version.outputs.version }}-armhf
+          wget https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/iDom_server-${{ steps.version.outputs.version }}-arm64
+          chmod +x iDom_server-${{ steps.version.outputs.version }}-arm64
+          ./iDom_server-${{ steps.version.outputs.version }}-arm64
           ```
 
           **Commit:** `${{ github.sha }}`
-        files: iDom_server-${{ steps.version.outputs.version }}-armhf
+        files: iDom_server-${{ steps.version.outputs.version }}-arm64
         make_latest: true

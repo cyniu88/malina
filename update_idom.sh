@@ -18,7 +18,7 @@ RELEASE_JSON=$(curl -sf "https://api.github.com/repos/${REPO}/releases/latest") 
   || error "Nie mogę połączyć się z GitHub API. Sprawdź internet."
 
 VERSION=$(echo "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d '"' -f 4)
-DOWNLOAD_URL=$(echo "$RELEASE_JSON" | grep '"browser_download_url"' | head -1 | cut -d '"' -f 4)
+DOWNLOAD_URL=$(echo "$RELEASE_JSON" | grep '"browser_download_url"' | grep 'arm64' | head -1 | cut -d '"' -f 4)
 BINARY_NAME=$(basename "$DOWNLOAD_URL")
 
 [ -z "$VERSION" ]      && error "Nie znaleziono tagu wersji w odpowiedzi GitHub."
