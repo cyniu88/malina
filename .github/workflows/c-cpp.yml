@@ -136,7 +136,7 @@ jobs:
             cmake --build build-arm64 -j\$(nproc)
 
             echo '── gotowe ──'
-            file build-arm64/iDom_server-CMAKE
+            ls -lah build-arm64/iDom_server-CMAKE
           "
 
     - name: Rename binary with version
