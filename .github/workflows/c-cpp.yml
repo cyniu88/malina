@@ -120,6 +120,7 @@ jobs:
               libcurl4-openssl-dev \
               libmosquitto-dev \
               libmpdclient-dev \
+              libmpd-dev \
               libi2c-dev \
               libssl-dev \
               libpthread-stubs0-dev
