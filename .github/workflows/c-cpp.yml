@@ -1,4 +1,4 @@
-name: C/C++ CI
+name: iDom ARM Build & Release
 
 on:
   push:
@@ -7,53 +7,161 @@ on:
     branches: [ "master" ]
 
 jobs:
-  build:
-
+  # ─────────────────────────────────────────────
+  # JOB 1: Buduj i testuj (x86, szybki feedback)
+  # ─────────────────────────────────────────────
+  test:
+    name: Build & Test (x86)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-      attestations: write
-      id-token: write
+
     steps:
-    - uses: actions/checkout@v3
+    - name: Checkout
+      uses: actions/checkout@v4
       with:
-        submodules: true        # Pobieranie submodułów
-        fetch-depth: 0 
-    - name: add ramdisk and  tty
-      run: 'sudo mkdir -p /mnt/ramdisk && sudo touch /dev/tty0'
-    - name: chmod ramdisk and  tty
-      run: 'sudo chmod 777 /mnt/ramdisk && sudo chmod 777 /dev/tty0'
-    - name: Install clang llvm
-      run: 'sudo apt-get update && sudo apt-get install -y clang llvm'
-    - name: Install CMAKE GIT and libs
-      run: 'sudo apt-get update && sudo apt-get install -y cmake git libmpd-dev curl libcurl4-openssl-dev libmpdclient-dev libgtest-dev google-mock libgmock-dev libmosquitto-dev libi2c-dev'
-    - name: pwd
-      run: pwd
-    - name: ls
-      run: ls
-    - name: cd iDom_server_OOP
-      run: cd iDom_server_OOP
-    - name: pwd
-      run: pwd
-    - name: cmake iDom app
-      run: cmake ./iDom_server_OOP
-    - name: make iDom app
-      run: make -j4
-    - name: cmake iDom test
-      run: cmake .
+        submodules: true
+        fetch-depth: 0
+
+    - name: Prepare ramdisk and tty
+      run: |
+        sudo mkdir -p /mnt/ramdisk
+        sudo touch /dev/tty0
+        sudo chmod 777 /mnt/ramdisk /dev/tty0
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          cmake git \
+          libmpd-dev curl libcurl4-openssl-dev libmpdclient-dev \
+          libgtest-dev google-mock libgmock-dev \
+          libmosquitto-dev libi2c-dev \
+          clang llvm
+
+    - name: Build iDom app (x86)
+      run: cmake ./iDom_server_OOP && make -j$(nproc)
+
+    - name: Build tests (x86)
       working-directory: ./iDom_server_OOP/test/iDom_TESTs-CMAKE
-    - name: make iDom test
-      run: make -j4
+      run: cmake . && make -j$(nproc)
+
+    - name: Run tests
       working-directory: ./iDom_server_OOP/test/iDom_TESTs-CMAKE
-    - name: make iDom test ls
-      run: ls -lah
-      working-directory: ./iDom_server_OOP/test/iDom_TESTs-CMAKE
-    - name: run test
       run: ./iDom_TESTs-CMAKE
+
+    - name: Show test log
+      if: always()
+      run: cat /mnt/ramdisk/iDom_log_BT.log || true
+
+    - name: Coverage report
       working-directory: ./iDom_server_OOP/test/iDom_TESTs-CMAKE
-    - name: show logs
-      run: cat /mnt/ramdisk/iDom_log_BT.log
-    - name: generate report
-      run: "llvm-profdata  merge -o test.profdata default.profraw && llvm-cov report ./iDom_TESTs-CMAKE -instr-profile=test.profdata -use-color"
-      working-directory: ./iDom_server_OOP/test/iDom_TESTs-CMAKE
+      run: |
+        llvm-profdata merge -o test.profdata default.profraw
+        llvm-cov report ./iDom_TESTs-CMAKE -instr-profile=test.profdata -use-color
+
+  # ─────────────────────────────────────────────
+  # JOB 2: Cross-kompilacja na ARM (Raspberry Pi)
+  # ─────────────────────────────────────────────
+  build-arm:
+    name: Cross-compile ARM (Raspberry Pi)
+    runs-on: ubuntu-latest
+    needs: test   # uruchamia się tylko gdy testy przejdą
+    permissions:
+      contents: write  # potrzebne do tworzenia Release
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        submodules: true
+        fetch-depth: 0
+
+    - name: Install ARM cross-compiler and libs
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          cmake git \
+          gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+          libmosquitto-dev libi2c-dev \
+          curl libcurl4-openssl-dev
+
+    - name: Install ARM sysroot libs (via multiarch)
+      run: |
+        sudo dpkg --add-architecture armhf
+        sudo apt-get update
+        sudo apt-get install -y \
+          libcurl4-openssl-dev:armhf \
+          libmosquitto-dev:armhf \
+          libi2c-dev:armhf \
+          libmpdclient-dev:armhf \
+          libssl-dev:armhf || true
+
+    - name: Prepare ramdisk and tty (wymagane przez cmake)
+      run: |
+        sudo mkdir -p /mnt/ramdisk
+        sudo touch /dev/tty0
+        sudo chmod 777 /mnt/ramdisk /dev/tty0
+
+    - name: Compute version number
+      id: version
+      run: |
+        # Liczymy commity na masterze jako numer buildu
+        BUILD=$(git rev-list --count HEAD)
+        SHORT_SHA=$(git rev-parse --short HEAD)
+        VERSION="v1.${BUILD}-${SHORT_SHA}"
+        echo "version=${VERSION}" >> $GITHUB_OUTPUT
+        echo "Wersja: ${VERSION}"
+
+    - name: Configure CMake (ARM cross-compile)
+      run: |
+        cmake ./iDom_server_OOP \
+          -DCMAKE_SYSTEM_NAME=Linux \
+          -DCMAKE_SYSTEM_PROCESSOR=armv7l \
+          -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
+          -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+          -DCMAKE_FIND_ROOT_PATH=/usr/arm-linux-gnueabihf \
+          -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+          -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH \
+          -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
+          -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
+          -B build-arm
+
+    - name: Build ARM binary
+      run: cmake --build build-arm -j$(nproc)
+
+    - name: Rename binary with version
+      run: |
+        VERSION=${{ steps.version.outputs.version }}
+        cp build-arm/iDom_server-CMAKE iDom_server-${VERSION}-armhf
+
+    - name: Upload artifact (każdy push)
+      uses: actions/upload-artifact@v4
+      with:
+        name: iDom-arm-${{ steps.version.outputs.version }}
+        path: iDom_server-${{ steps.version.outputs.version }}-armhf
+        retention-days: 30
+
+    # Twórz GitHub Release tylko przy pushu na master (nie PR)
+    - name: Create GitHub Release
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ steps.version.outputs.version }}
+        name: "iDom ${{ steps.version.outputs.version }}"
+        body: |
+          ## iDom Server – ${{ steps.version.outputs.version }}
+
+          Binarka skompilowana dla **Raspberry Pi (ARM armhf)**.
+
+          ### Instalacja na Pi:
+          ```bash
+          wget https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/iDom_server-${{ steps.version.outputs.version }}-armhf
+          chmod +x iDom_server-${{ steps.version.outputs.version }}-armhf
+          ./iDom_server-${{ steps.version.outputs.version }}-armhf
+          ```
+
+          ### Commit:
+          ${{ github.sha }}
+        files: iDom_server-${{ steps.version.outputs.version }}-armhf
+        make_latest: true
