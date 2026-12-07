@@ -61,10 +61,10 @@ jobs:
         llvm-cov report ./iDom_TESTs-CMAKE -instr-profile=test.profdata -use-color
 
   # ─────────────────────────────────────────────────────────────────
-  # JOB 2: Cross-kompilacja ARM via dockcross (Raspberry Pi armhf)
+  # JOB 2: Build ARM via QEMU + arm32v7/ubuntu (natywny ARM w Docker)
   # ─────────────────────────────────────────────────────────────────
   build-arm:
-    name: Cross-compile ARM (Raspberry Pi)
+    name: Build ARM (Raspberry Pi) via QEMU
     runs-on: ubuntu-latest
     needs: test
     permissions:
@@ -86,44 +86,50 @@ jobs:
         echo "version=${VERSION}" >> $GITHUB_OUTPUT
         echo "Wersja: ${VERSION}"
 
+    # Rejestruje QEMU — pozwala uruchamiać binaria ARM na x86
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+      with:
+        platforms: arm
+
     - name: Prepare ramdisk and tty (wymagane przez cmake iDom)
       run: |
         sudo mkdir -p /mnt/ramdisk
         sudo touch /dev/tty0
         sudo chmod 777 /mnt/ramdisk /dev/tty0
 
-    # Pobieramy skrypt dockcross dla ARM hard-float (Raspberry Pi 2/3/4/5)
-    - name: Get dockcross ARM script
+    # Uruchamiamy arm32v7/ubuntu — wszystko kompiluje się natywnie dla ARM
+    - name: Build ARM binary in arm32v7/ubuntu container
       run: |
-        docker run --rm dockcross/linux-armv7 > ./dockcross-armv7
-        chmod +x ./dockcross-armv7
+        docker run --rm \
+          --platform linux/arm/v7 \
+          -v "${{ github.workspace }}:/work" \
+          -v "/mnt/ramdisk:/mnt/ramdisk" \
+          -v "/dev/tty0:/dev/tty0" \
+          arm32v7/ubuntu:22.04 \
+          bash -c "
+            set -e
+            export DEBIAN_FRONTEND=noninteractive
 
-    # Instalujemy potrzebne biblioteki wewnątrz kontenera dockcross
-    # i budujemy binarke ARM
-    - name: Build ARM binary via dockcross
-      run: |
-        ./dockcross-armv7 bash -c "
-          set -e
+            echo '── instalacja narzędzi i bibliotek ARM ──'
+            apt-get update -qq
+            apt-get install -y -qq \
+              cmake make g++ git \
+              libcurl4-openssl-dev \
+              libmosquitto-dev \
+              libmpdclient-dev \
+              libi2c-dev
 
-          # Instalacja zależności ARM w kontenerze
-          apt-get update -qq
-          apt-get install -y -qq \
-            libmosquitto-dev \
-            libcurl4-openssl-dev \
-            libmpdclient-dev \
-            libi2c-dev \
-            cmake \
-            || true
+            echo '── konfiguracja cmake ──'
+            cd /work
+            cmake ./iDom_server_OOP -B build-arm
 
-          # Konfiguracja cmake z cross-toolchainem dockcross
-          cmake ./iDom_server_OOP \
-            -DCMAKE_SYSTEM_NAME=Linux \
-            -DCMAKE_SYSTEM_PROCESSOR=armv7l \
-            -B build-arm
+            echo '── kompilacja ──'
+            cmake --build build-arm -j\$(nproc)
 
-          # Kompilacja
-          cmake --build build-arm -j\$(nproc)
-        "
+            echo '── gotowe ──'
+            file build-arm/iDom_server-CMAKE
+          "
 
     - name: Rename binary with version
       run: |
@@ -151,7 +157,7 @@ jobs:
 
           ### Instalacja na Pi:
           ```bash
-          # Pobierz i uruchom skrypt aktualizacyjny
+          # Automatycznie (skrypt w repo):
           ./update_idom.sh
 
           # Lub ręcznie:
