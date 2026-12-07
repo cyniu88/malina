@@ -17,8 +17,7 @@ void iDomSTATUS::setObjectState(const std::string &name, STATE st)
     }
     else
     {
-        lock.~lock_guard();
-        addObject(name, st);
+        m_stateMAP.insert(std::make_pair(name, st));
     }
 }
 
