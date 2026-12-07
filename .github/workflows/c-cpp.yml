@@ -60,15 +60,15 @@ jobs:
         llvm-profdata merge -o test.profdata default.profraw
         llvm-cov report ./iDom_TESTs-CMAKE -instr-profile=test.profdata -use-color
 
-  # ─────────────────────────────────────────────
-  # JOB 2: Cross-kompilacja na ARM (Raspberry Pi)
-  # ─────────────────────────────────────────────
+  # ─────────────────────────────────────────────────────────────────
+  # JOB 2: Cross-kompilacja ARM via dockcross (Raspberry Pi armhf)
+  # ─────────────────────────────────────────────────────────────────
   build-arm:
     name: Cross-compile ARM (Raspberry Pi)
     runs-on: ubuntu-latest
-    needs: test   # uruchamia się tylko gdy testy przejdą
+    needs: test
     permissions:
-      contents: write  # potrzebne do tworzenia Release
+      contents: write
 
     steps:
     - name: Checkout
@@ -77,63 +77,59 @@ jobs:
         submodules: true
         fetch-depth: 0
 
-    - name: Install ARM cross-compiler and libs
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          cmake git \
-          gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
-          libmosquitto-dev libi2c-dev \
-          curl libcurl4-openssl-dev
-
-    - name: Install ARM sysroot libs (via multiarch)
-      run: |
-        sudo dpkg --add-architecture armhf
-        sudo apt-get update
-        sudo apt-get install -y \
-          libcurl4-openssl-dev:armhf \
-          libmosquitto-dev:armhf \
-          libi2c-dev:armhf \
-          libmpdclient-dev:armhf \
-          libssl-dev:armhf || true
-
-    - name: Prepare ramdisk and tty (wymagane przez cmake)
-      run: |
-        sudo mkdir -p /mnt/ramdisk
-        sudo touch /dev/tty0
-        sudo chmod 777 /mnt/ramdisk /dev/tty0
-
     - name: Compute version number
       id: version
       run: |
-        # Liczymy commity na masterze jako numer buildu
         BUILD=$(git rev-list --count HEAD)
         SHORT_SHA=$(git rev-parse --short HEAD)
         VERSION="v1.${BUILD}-${SHORT_SHA}"
         echo "version=${VERSION}" >> $GITHUB_OUTPUT
         echo "Wersja: ${VERSION}"
 
-    - name: Configure CMake (ARM cross-compile)
+    - name: Prepare ramdisk and tty (wymagane przez cmake iDom)
       run: |
-        cmake ./iDom_server_OOP \
-          -DCMAKE_SYSTEM_NAME=Linux \
-          -DCMAKE_SYSTEM_PROCESSOR=armv7l \
-          -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
-          -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
-          -DCMAKE_FIND_ROOT_PATH=/usr/arm-linux-gnueabihf \
-          -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
-          -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH \
-          -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
-          -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
-          -B build-arm
+        sudo mkdir -p /mnt/ramdisk
+        sudo touch /dev/tty0
+        sudo chmod 777 /mnt/ramdisk /dev/tty0
 
-    - name: Build ARM binary
-      run: cmake --build build-arm -j$(nproc)
+    # Pobieramy skrypt dockcross dla ARM hard-float (Raspberry Pi 2/3/4/5)
+    - name: Get dockcross ARM script
+      run: |
+        docker run --rm dockcross/linux-armv7 > ./dockcross-armv7
+        chmod +x ./dockcross-armv7
+
+    # Instalujemy potrzebne biblioteki wewnątrz kontenera dockcross
+    # i budujemy binarke ARM
+    - name: Build ARM binary via dockcross
+      run: |
+        ./dockcross-armv7 bash -c "
+          set -e
+
+          # Instalacja zależności ARM w kontenerze
+          apt-get update -qq
+          apt-get install -y -qq \
+            libmosquitto-dev \
+            libcurl4-openssl-dev \
+            libmpdclient-dev \
+            libi2c-dev \
+            cmake \
+            || true
+
+          # Konfiguracja cmake z cross-toolchainem dockcross
+          cmake ./iDom_server_OOP \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=armv7l \
+            -B build-arm
+
+          # Kompilacja
+          cmake --build build-arm -j\$(nproc)
+        "
 
     - name: Rename binary with version
       run: |
         VERSION=${{ steps.version.outputs.version }}
         cp build-arm/iDom_server-CMAKE iDom_server-${VERSION}-armhf
+        file iDom_server-${VERSION}-armhf
 
     - name: Upload artifact (każdy push)
       uses: actions/upload-artifact@v4
@@ -142,7 +138,6 @@ jobs:
         path: iDom_server-${{ steps.version.outputs.version }}-armhf
         retention-days: 30
 
-    # Twórz GitHub Release tylko przy pushu na master (nie PR)
     - name: Create GitHub Release
       if: github.event_name == 'push' && github.ref == 'refs/heads/master'
       uses: softprops/action-gh-release@v2
@@ -156,12 +151,15 @@ jobs:
 
           ### Instalacja na Pi:
           ```bash
+          # Pobierz i uruchom skrypt aktualizacyjny
+          ./update_idom.sh
+
+          # Lub ręcznie:
           wget https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.version }}/iDom_server-${{ steps.version.outputs.version }}-armhf
           chmod +x iDom_server-${{ steps.version.outputs.version }}-armhf
           ./iDom_server-${{ steps.version.outputs.version }}-armhf
           ```
 
-          ### Commit:
-          ${{ github.sha }}
+          **Commit:** `${{ github.sha }}`
         files: iDom_server-${{ steps.version.outputs.version }}-armhf
         make_latest: true
