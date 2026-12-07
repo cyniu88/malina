@@ -1,7 +1,12 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
+#include <array>
+#include <chrono>
+#include <cstring>
 #include <filesystem>
+#include <format>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -10,25 +15,37 @@
 #include "../../../HOUSE/house_room_handler.h"
 
 // ---------------------------------------------------------------------------
+// Dedykowany wyjątek dla błędów infrastruktury testowej
+// ---------------------------------------------------------------------------
+struct TempDirError : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
+
+// ---------------------------------------------------------------------------
 // Fixture
 // ---------------------------------------------------------------------------
 class command_sensor_history_fixture : public ::testing::Test
 {
 public:
     command_sensor_history_fixture()
-        : m_cmd(std::make_unique<command_sensor_history>("sensor_history")),
-          m_historyPath("/tmp/cmd_sensor_history_test.json")
     {
-        std::filesystem::remove(m_historyPath);
+        // Bezpieczny katalog tymczasowy — mkdtemp tworzy z uprawnieniami 0700
+        std::array<char, 32> tmpl{};
+        const char *src = "/tmp/cmd_sens_hist_XXXXXX";
+        std::copy(src, src + std::strlen(src), tmpl.begin());
+
+        const char *dir = mkdtemp(tmpl.data());
+        if (dir == nullptr)
+            throw TempDirError("mkdtemp failed");
+        m_tmpDir      = dir;
+        m_historyPath = m_tmpDir + "/history.json";
 
         // Minimalny kontekst
         m_ctx.server_settings = &m_cfg;
         m_ctx.server_settings->_server.saveFilePath = "NULL";
 
-        // Tworzymy handler bez ładowania konfiguracji pokoi —
-        // tylko inicjalizujemy historię z własną ścieżką.
         m_ctx.main_house_room_handler = std::make_shared<house_room_handler>(&m_ctx);
-        // Nadpisujemy ścieżkę historii na tymczasowy plik testowy
         m_ctx.main_house_room_handler->m_satelSensorHistory =
             std::make_unique<SatelSensorHistory>(m_historyPath);
     }
@@ -36,39 +53,41 @@ public:
     ~command_sensor_history_fixture() override
     {
         std::filesystem::remove(m_historyPath);
+        std::filesystem::remove(m_tmpDir);
     }
 
-protected:
-    std::unique_ptr<command_sensor_history> m_cmd;
-    thread_context m_ctx;
-    CONFIG_JSON m_cfg;
-    std::string m_historyPath;
+private:
+    std::unique_ptr<command_sensor_history> m_cmd{
+        std::make_unique<command_sensor_history>("sensor_history")};
+    thread_context m_ctx{};
+    CONFIG_JSON    m_cfg{};
+    std::string    m_tmpDir;
+    std::string    m_historyPath;
 
+protected:
     // Dodaje zdarzenie bezpośrednio do historii
-    void addEvent(int id, const std::string &name, std::time_t ts = std::time(nullptr))
+    void addEvent(int id, const std::string &name,
+                  std::time_t ts = std::chrono::system_clock::to_time_t(
+                      std::chrono::system_clock::now()))
     {
-        SatelSensorEvent ev;
-        ev.sensor_id   = id;
-        ev.sensor_name = name;
-        ev.timestamp   = ts;
-        // Wstrzykujemy przez processCycle z resolverem
-        // (resetujemy stan aktywnych sensorów żeby wykryto zbocze 0→1)
+        (void)ts; // timestamp ustawiany przez processCycle
         m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-            {id},
-            [&name](int /*i*/) -> std::string { return name; });
+            {id}, [&name](int) { return name; });
         m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-            {},
-            [](int) -> std::string { return ""; });
+            {}, [](int) { return std::string{}; });
     }
 
     std::string run(std::vector<std::string> v)
     {
         return m_cmd->execute(v, &m_ctx);
     }
+
+    SatelSensorHistory &history()
+    {
+        return *m_ctx.main_house_room_handler->m_satelSensorHistory;
+    }
 };
 
-// ---------------------------------------------------------------------------
-// TEST: Pusta historia
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, EmptyHistoryMessage)
 {
@@ -76,8 +95,6 @@ TEST_F(command_sensor_history_fixture, EmptyHistoryMessage)
     EXPECT_STREQ(ret.c_str(), "Brak zarejestrowanych wywołań czujników ruchu.");
 }
 
-// ---------------------------------------------------------------------------
-// TEST: Wynik zawiera nagłówek i wpis
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, NonEmptyHistoryContainsEntry)
 {
@@ -90,23 +107,17 @@ TEST_F(command_sensor_history_fixture, NonEmptyHistoryContainsEntry)
 }
 
 // ---------------------------------------------------------------------------
-// TEST: Domyślnie max 20 wpisów
-// ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, DefaultLimit20)
 {
-    // Dodajemy 25 zdarzeń
     for (int i = 1; i <= 25; ++i)
     {
-        m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-            {i},
-            [](int id) -> std::string { return "sensor" + std::to_string(id); });
-        m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-            {},
-            [](int) -> std::string { return ""; });
+        history().processCycle(
+            {i}, [](int id) { return std::format("sensor{}", id); });
+        history().processCycle(
+            {}, [](int) { return std::string{}; });
     }
 
     auto ret = run({"sensor_history"});
-    // Liczymy wystąpienia "ID:" w wyniku
     std::size_t count = 0;
     std::string::size_type pos = 0;
     while ((pos = ret.find("ID:", pos)) != std::string::npos) { ++count; ++pos; }
@@ -114,18 +125,14 @@ TEST_F(command_sensor_history_fixture, DefaultLimit20)
 }
 
 // ---------------------------------------------------------------------------
-// TEST: Parametr limitu
-// ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, CustomLimit)
 {
     for (int i = 1; i <= 10; ++i)
     {
-        m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-            {i},
-            [](int id) -> std::string { return "s" + std::to_string(id); });
-        m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-            {},
-            [](int) -> std::string { return ""; });
+        history().processCycle(
+            {i}, [](int id) { return std::format("s{}", id); });
+        history().processCycle(
+            {}, [](int) { return std::string{}; });
     }
 
     auto ret = run({"sensor_history", "3"});
@@ -136,8 +143,6 @@ TEST_F(command_sensor_history_fixture, CustomLimit)
 }
 
 // ---------------------------------------------------------------------------
-// TEST: Nieprawidłowy parametr
-// ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, InvalidParameter)
 {
     auto ret = run({"sensor_history", "abc"});
@@ -145,13 +150,10 @@ TEST_F(command_sensor_history_fixture, InvalidParameter)
 }
 
 // ---------------------------------------------------------------------------
-// TEST: Nieznany czujnik wyświetlany jako "Nieznany czujnik (ID: X)"
-// ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, UnknownSensorDisplayed)
 {
-    m_ctx.main_house_room_handler->m_satelSensorHistory->processCycle(
-        {99},
-        [](int /*id*/) -> std::string { return "Nieznany czujnik"; });
+    history().processCycle(
+        {99}, [](int) { return std::string("Nieznany czujnik"); });
 
     auto ret = run({"sensor_history"});
     EXPECT_THAT(ret, testing::HasSubstr("Nieznany czujnik"));
@@ -159,11 +161,8 @@ TEST_F(command_sensor_history_fixture, UnknownSensorDisplayed)
 }
 
 // ---------------------------------------------------------------------------
-// TEST: Wyniki posortowane od najnowszego
-// ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, ResultsSortedNewestFirst)
 {
-    // Dodajemy sensory z małym odstępem czasu — sprawdzamy kolejność ID
     addEvent(1, "Pokój1");
     addEvent(2, "Pokój2");
     addEvent(3, "Pokój3");
@@ -178,13 +177,10 @@ TEST_F(command_sensor_history_fixture, ResultsSortedNewestFirst)
     ASSERT_NE(pos2, std::string::npos);
     ASSERT_NE(pos3, std::string::npos);
 
-    // Najnowszy (ID:3) powinien być przed starszymi
     EXPECT_LT(pos3, pos2);
     EXPECT_LT(pos2, pos1);
 }
 
-// ---------------------------------------------------------------------------
-// TEST: help() zwraca opis komendy
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, HelpContainsDescription)
 {

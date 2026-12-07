@@ -1,24 +1,60 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
+#include <array>
+#include <chrono>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 
 #include "../satel_sensor_history.h"
 
 // ---------------------------------------------------------------------------
-// Pomocnicze narzędzie: tymczasowy plik na czas testu
+// Dedykowany wyjątek dla błędów infrastruktury testowej
+// ---------------------------------------------------------------------------
+struct TempDirError : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
+
+// ---------------------------------------------------------------------------
+// Pomocnicze narzędzie: tymczasowy katalog + plik na czas testu
+// mkdtemp() tworzy katalog z uprawnieniami 0700 — bezpieczne
 // ---------------------------------------------------------------------------
 class TempFile
 {
 public:
-    TempFile() : m_path("/tmp/satel_sensor_history_test_" + std::to_string(std::time(nullptr)) + ".json") {}
-    ~TempFile() { std::filesystem::remove(m_path); }
+    TempFile()
+    {
+        std::array<char, 32> tmpl{};
+        const char *src = "/tmp/satel_hist_XXXXXX";
+        std::copy(src, src + std::strlen(src), tmpl.begin());
+
+        const char *dir = mkdtemp(tmpl.data());
+        if (dir == nullptr)
+            throw TempDirError("mkdtemp failed");
+        m_dir  = dir;
+        m_path = m_dir + "/data.json";
+    }
+
+    TempFile(const TempFile &)            = delete;
+    TempFile &operator=(const TempFile &) = delete;
+    TempFile(TempFile &&)                 = default;
+    TempFile &operator=(TempFile &&)      = default;
+
+    ~TempFile()
+    {
+        std::filesystem::remove(m_path);
+        std::filesystem::remove(m_dir);
+    }
+
     const std::string &path() const { return m_path; }
 
 private:
+    std::string m_dir;
     std::string m_path;
 };
 
@@ -27,26 +63,26 @@ private:
 // ---------------------------------------------------------------------------
 class SatelSensorHistory_fixture : public ::testing::Test
 {
-protected:
+private:
     TempFile tmpFile;
 
+protected:
     std::unique_ptr<SatelSensorHistory> makeHistory()
     {
         return std::make_unique<SatelSensorHistory>(tmpFile.path());
     }
 
-    // Uproszczona mapa ID → nazwa
     static std::string nameResolver(int id)
     {
         if (id == 12) return "Salon";
         if (id == 14) return "Kuchnia";
         if (id == 8)  return "Korytarz";
-        return "";  // nieznany
+        return "";
     }
 };
 
 // ---------------------------------------------------------------------------
-// TEST 1: Poprawne zarejestrowanie wywołania czujnika
+// TEST 1
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, RegisterOneSensorEvent)
 {
@@ -60,7 +96,7 @@ TEST_F(SatelSensorHistory_fixture, RegisterOneSensorEvent)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 2: Poprawne przypisanie nazwy pomieszczenia na podstawie ID
+// TEST 2
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, SensorNameFromId)
 {
@@ -73,7 +109,7 @@ TEST_F(SatelSensorHistory_fixture, SensorNameFromId)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 3: Obsługa nieznanego ID czujnika
+// TEST 3
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, UnknownSensorId)
 {
@@ -83,22 +119,17 @@ TEST_F(SatelSensorHistory_fixture, UnknownSensorId)
     auto events = h->getHistory(1);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].sensor_id, 99);
-    // nameResolver zwraca "" dla id=99; command_sensor_history zamieni to na
-    // "Nieznany czujnik", ale SatelSensorHistory przechowuje to co dostała.
-    // Tu testujemy tylko historię — sprawdzamy że sensor_name jest albo puste
-    // albo "Nieznany czujnik" (zależy od resolvera przekazanego w processCycle).
-    EXPECT_TRUE(events[0].sensor_name.empty() || events[0].sensor_name == "Nieznany czujnik");
+    EXPECT_TRUE(events[0].sensor_name.empty() ||
+                events[0].sensor_name == "Nieznany czujnik");
 }
 
 // ---------------------------------------------------------------------------
-// TEST 3b: Nieznane ID z resolverem jak w house_room_handler
+// TEST 3b
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, UnknownSensorIdWithHouseResolver)
 {
     auto h = makeHistory();
-    // Resolver jak w house_room_handler::endSatelCycle — zwraca "Nieznany czujnik"
-    auto houseResolver = [](int /*id*/) -> std::string { return "Nieznany czujnik"; };
-    h->processCycle({99}, houseResolver);
+    h->processCycle({99}, [](int) { return std::string("Nieznany czujnik"); });
 
     auto events = h->getHistory(1);
     ASSERT_EQ(events.size(), 1u);
@@ -106,14 +137,16 @@ TEST_F(SatelSensorHistory_fixture, UnknownSensorIdWithHouseResolver)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 4: Poprawne zapisanie daty i godziny
+// TEST 4
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, TimestampIsSet)
 {
     auto h = makeHistory();
-    std::time_t before = std::time(nullptr);
+    const auto before = std::chrono::system_clock::to_time_t(
+        std::chrono::system_clock::now());
     h->processCycle({12}, nameResolver);
-    std::time_t after = std::time(nullptr);
+    const auto after = std::chrono::system_clock::to_time_t(
+        std::chrono::system_clock::now());
 
     auto events = h->getHistory(1);
     ASSERT_EQ(events.size(), 1u);
@@ -122,23 +155,22 @@ TEST_F(SatelSensorHistory_fixture, TimestampIsSet)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 4b: Format daty i godziny
+// TEST 4b
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, DateTimeStringFormat)
 {
     SatelSensorEvent ev;
-    // Ustaw stały czas: 06.12.2026 08:42:15
     std::tm tm_buf{};
-    tm_buf.tm_year = 126;  // 2026 - 1900
-    tm_buf.tm_mon  = 11;   // grudzień (0-based)
-    tm_buf.tm_mday = 6;
-    tm_buf.tm_hour = 8;
-    tm_buf.tm_min  = 42;
-    tm_buf.tm_sec  = 15;
+    tm_buf.tm_year  = 126;
+    tm_buf.tm_mon   = 11;
+    tm_buf.tm_mday  = 6;
+    tm_buf.tm_hour  = 8;
+    tm_buf.tm_min   = 42;
+    tm_buf.tm_sec   = 15;
     tm_buf.tm_isdst = -1;
-    ev.timestamp = std::mktime(&tm_buf);
-    ev.sensor_id = 12;
-    ev.sensor_name = "Salon";
+    ev.timestamp    = std::mktime(&tm_buf);
+    ev.sensor_id    = 12;
+    ev.sensor_name  = "Salon";
 
     std::string dt = ev.getDateTimeString();
     EXPECT_THAT(dt, testing::HasSubstr("06.12.2026"));
@@ -146,59 +178,47 @@ TEST_F(SatelSensorHistory_fixture, DateTimeStringFormat)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 5: Odróżnianie wywołań czujników od innych zdarzeń
-//         (historia rejestruje tylko to co do niej trafi przez processCycle)
+// TEST 5
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, OnlyMotionSensorEvents)
 {
     auto h = makeHistory();
-    // Symulujemy: tylko ID z m_satelIdMap trafia do satelSensorActive,
-    // pozostałe idą do event_counters — SatelSensorHistory nie dostaje ich wcale.
-    h->processCycle({12, 14}, nameResolver);  // dwa znane czujniki
-    // "Inne zdarzenie" w projekcie idzie do myEventHandler, nie tu.
+    h->processCycle({12, 14}, nameResolver);
     EXPECT_EQ(h->size(), 2u);
 }
 
 // ---------------------------------------------------------------------------
-// TEST 6: Zapobieganie duplikowaniu tego samego zdarzenia (zbocze 0→1)
+// TEST 6
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, NoDuplicateOnSameActiveCycle)
 {
     auto h = makeHistory();
 
-    // Cykl 1: czujnik 12 staje się aktywny → rejestrujemy
     h->processCycle({12}, nameResolver);
     EXPECT_EQ(h->size(), 1u);
 
-    // Cykl 2: czujnik 12 nadal aktywny (bit ciągle = 1) → NIE rejestrujemy
     h->processCycle({12}, nameResolver);
     EXPECT_EQ(h->size(), 1u);
 
-    // Cykl 3: czujnik znika (0)
     h->processCycle({}, nameResolver);
     EXPECT_EQ(h->size(), 1u);
 
-    // Cykl 4: czujnik pojawia się ponownie (nowe zdarzenie)
     h->processCycle({12}, nameResolver);
     EXPECT_EQ(h->size(), 2u);
 }
 
 // ---------------------------------------------------------------------------
-// TEST 7: Trwałość danych — zapis i odczyt z pliku
+// TEST 7
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, PersistenceAcrossRestart)
 {
-    // Instancja A — rejestruje zdarzenia i zapisuje
     {
         auto h = makeHistory();
         h->processCycle({12}, nameResolver);
-        h->processCycle({}, nameResolver);    // reset
+        h->processCycle({}, nameResolver);
         h->processCycle({14}, nameResolver);
         EXPECT_EQ(h->size(), 2u);
-        // processCycle automatycznie zapisuje
     }
-
-    // Instancja B — odczytuje z tego samego pliku
     {
         auto h2 = makeHistory();
         h2->load();
@@ -206,60 +226,56 @@ TEST_F(SatelSensorHistory_fixture, PersistenceAcrossRestart)
 
         auto events = h2->getHistory(10);
         ASSERT_EQ(events.size(), 2u);
-        // Pierwszy po posortowaniu od najnowszego
         EXPECT_EQ(events[0].sensor_id, 14);
         EXPECT_EQ(events[1].sensor_id, 12);
     }
 }
 
 // ---------------------------------------------------------------------------
-// TEST 8: Poprawne sortowanie historii od najnowszego wpisu
+// TEST 8
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, SortedNewestFirst)
 {
     auto h = makeHistory();
 
-    h->processCycle({8}, nameResolver);
-    h->processCycle({}, nameResolver);
+    h->processCycle({8},  nameResolver);
+    h->processCycle({},   nameResolver);
     h->processCycle({12}, nameResolver);
-    h->processCycle({}, nameResolver);
+    h->processCycle({},   nameResolver);
     h->processCycle({14}, nameResolver);
 
     auto events = h->getHistory(10);
     ASSERT_EQ(events.size(), 3u);
 
-    // Kolejność od najnowszego
     EXPECT_EQ(events[0].sensor_id, 14);
     EXPECT_EQ(events[1].sensor_id, 12);
     EXPECT_EQ(events[2].sensor_id, 8);
 
-    // Znaczniki czasu malejące lub równe (testy mogą działać w tej samej sekundzie)
     EXPECT_GE(events[0].timestamp, events[1].timestamp);
     EXPECT_GE(events[1].timestamp, events[2].timestamp);
 }
 
 // ---------------------------------------------------------------------------
-// TEST 9: Domyślny limit 20 wpisów
+// TEST 9
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, DefaultLimitIs20)
 {
     auto h = makeHistory();
 
-    // Generujemy 30 unikalnych zdarzeń
     for (int id = 1; id <= 30; ++id)
     {
-        h->processCycle({id}, [](int i) -> std::string { return "sensor" + std::to_string(i); });
-        h->processCycle({}, [](int) -> std::string { return ""; });  // reset
+        h->processCycle({id}, [](int i) { return "sensor" + std::to_string(i); });
+        h->processCycle({},   [](int)   { return std::string{}; });
     }
 
     EXPECT_EQ(h->size(), 30u);
-    auto events = h->getHistory();  // bez argumentu → limit domyślny
+    auto events = h->getHistory();
     EXPECT_EQ(events.size(), SatelSensorHistory::DEFAULT_LIMIT);
     EXPECT_EQ(events.size(), 20u);
 }
 
 // ---------------------------------------------------------------------------
-// TEST 10: Poprawny tekst zwracany przez getHistoryText
+// TEST 10
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, HistoryTextFormat)
 {
@@ -274,7 +290,7 @@ TEST_F(SatelSensorHistory_fixture, HistoryTextFormat)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 11: Pusta historia
+// TEST 11
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, EmptyHistory)
 {
@@ -284,13 +300,12 @@ TEST_F(SatelSensorHistory_fixture, EmptyHistory)
 }
 
 // ---------------------------------------------------------------------------
-// TEST 12: Nieznane ID w tekście historii (przez house resolver)
+// TEST 12
 // ---------------------------------------------------------------------------
 TEST_F(SatelSensorHistory_fixture, UnknownSensorInHistoryText)
 {
     auto h = makeHistory();
-    // Symulujemy resolver jak w house_room_handler dla nieznanego ID
-    h->processCycle({99}, [](int /*id*/) -> std::string { return "Nieznany czujnik"; });
+    h->processCycle({99}, [](int) { return std::string("Nieznany czujnik"); });
 
     std::string text = h->getHistoryText(5);
     EXPECT_THAT(text, testing::HasSubstr("Nieznany czujnik"));

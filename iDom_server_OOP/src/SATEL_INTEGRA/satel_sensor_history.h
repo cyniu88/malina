@@ -1,10 +1,12 @@
 #pragma once
 
+#include <chrono>
+#include <ctime>
+#include <functional>
+#include <mutex>
+#include <set>
 #include <string>
 #include <vector>
-#include <set>
-#include <mutex>
-#include <ctime>
 
 #include "json.hpp"
 
@@ -29,7 +31,7 @@ struct SatelSensorEvent
 /**
  * Rejestruje wywołania czujników ruchu Satel i udostępnia historię.
  *
- * - Trwałość: zdarzenia są zapisywane do pliku JSON przez iDom_SAVE_STATE.
+ * - Trwałość: zdarzenia są zapisywane do pliku JSON.
  * - Duplikaty: śledzi aktywne wejścia między cyklami checkSatel(); rejestruje
  *   tylko zbocze narastające (0→1).
  * - Bezpieczeństwo wątkowe: wewnętrzny mutex chroni m_events i m_activeSet.
@@ -46,11 +48,10 @@ public:
      * Rejestruje zdarzenie tylko dla wejść, które w poprzednim cyklu były nieaktywne.
      *
      * @param activeSensorIds  zbiór aktywnych ID w tym cyklu
-     * @param sensorName       funkcja mapująca ID → nazwę (może zwrócić pusty string
-     *                         gdy ID jest nieznane)
+     * @param sensorName       callable mapujące ID → nazwę
      */
-    void processCycle(const std::set<int> &activeSensorIds,
-                      const std::function<std::string(int)> &sensorName);
+    template <typename NameResolver>
+    void processCycle(const std::set<int> &activeSensorIds, NameResolver &&sensorName);
 
     /**
      * Zwraca ostatnie `limit` zdarzeń, posortowane od najnowszego.
@@ -88,3 +89,52 @@ private:
 
     void addEvent(const SatelSensorEvent &ev);
 };
+
+// ---------------------------------------------------------------------------
+// Definicja szablonu musi być w nagłówku
+// ---------------------------------------------------------------------------
+template <typename NameResolver>
+void SatelSensorHistory::processCycle(const std::set<int> &activeSensorIds,
+                                      NameResolver &&sensorName)
+{
+    std::vector<int> newlyActive;
+    for (int id : activeSensorIds)
+    {
+        if (!m_previouslyActive.contains(id))
+            newlyActive.push_back(id);
+    }
+
+    m_previouslyActive = activeSensorIds;
+
+    if (newlyActive.empty())
+        return;
+
+    nlohmann::json jsonToSave;
+    {
+        std::scoped_lock lk(m_mutex);
+        const auto now = std::chrono::system_clock::to_time_t(
+            std::chrono::system_clock::now());
+        for (int id : newlyActive)
+        {
+            SatelSensorEvent ev;
+            ev.sensor_id   = id;
+            ev.sensor_name = sensorName(id);
+            ev.timestamp   = now;
+            addEvent(ev);
+        }
+
+        nlohmann::json arr = nlohmann::json::array();
+        for (const auto &ev : m_events)
+            arr.push_back(ev.toJson());
+        jsonToSave["sensor_history"] = arr;
+    }
+
+    std::ofstream ofs(m_persistPath);
+    if (!ofs.is_open())
+    {
+        std::cerr << "[SatelSensorHistory] processCycle() cannot open file: "
+                  << m_persistPath << '\n';
+        return;
+    }
+    ofs << std::setw(4) << jsonToSave << '\n';
+}

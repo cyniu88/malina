@@ -56,8 +56,8 @@ commandHandler::commandHandler(thread_context * context)
     std::unique_ptr <command> shed(new command_shed("shed"));
     commandMap.insert(std::make_pair(shed->getCommandName(), std::move(shed)));
 
-    std::unique_ptr<command> sensorHistory(new command_sensor_history("sensor_history"));
-    commandMap.insert(std::make_pair(sensorHistory->getCommandName(), std::move(sensorHistory)));
+    auto sensorHistory = std::make_unique<command_sensor_history>("sensor_history");
+    commandMap.try_emplace(sensorHistory->getCommandName(), std::move(sensorHistory));
 
     this->context = context;
 }
