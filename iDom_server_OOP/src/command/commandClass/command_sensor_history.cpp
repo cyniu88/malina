@@ -29,9 +29,13 @@ std::string command_sensor_history::execute(std::vector<std::string> &v, thread_
                 return "Podana liczba wpisów musi być większa od zera.";
             limit = static_cast<std::size_t>(parsed);
         }
-        catch (...)
+        catch (const std::invalid_argument &)
         {
             return "Nieprawidłowy parametr: " + v[1] + ". Podaj liczbę całkowitą.";
+        }
+        catch (const std::out_of_range &)
+        {
+            return "Nieprawidłowy parametr: " + v[1] + ". Liczba poza zakresem.";
         }
     }
 
