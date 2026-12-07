@@ -146,9 +146,9 @@ add_definitions(-DGIT_COMMIT_HASH="${GIT_COMMIT_HASH}")
 add_definitions(-DGIT_BRANCH="${GIT_BRANCH}")
 
 message("dane commit hash :")
-message(${GIT_COMMIT_HASH})
+message("${GIT_COMMIT_HASH}")
 message("dane branch :")
-message(${GIT_BRANCH})
+message("${GIT_BRANCH}")
 
 file(GLOB SOURCE_FILES2 "src/command/*.*"
     "src/command/commandClass/*.*"

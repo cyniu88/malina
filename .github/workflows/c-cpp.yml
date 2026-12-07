@@ -126,6 +126,9 @@ jobs:
 
             echo '── konfiguracja cmake ──'
             cd /work
+            git config --global --add safe.directory /work
+            git config --global --add safe.directory /work/iDom_server_OOP/libs
+            git config --global --add safe.directory /work/iDom_server_OOP/mqtt_mosquitto
             cmake ./iDom_server_OOP -B build-arm64
 
             echo '── kompilacja ──'
