@@ -20,5 +20,6 @@ public:
     STATE getObjectState(const std::string &name) const;
     std::string getObjectStateString(const std::string &name) const;
     std::string getAllObjectsStateString() const;
+    std::string getAllObjectsStateJSON() const;
 };
 

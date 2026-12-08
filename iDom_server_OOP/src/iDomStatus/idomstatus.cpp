@@ -67,3 +67,27 @@ std::string iDomSTATUS::getAllObjectsStateString() const
         st << STATE::DEACTIVE << ' ';
     return st.str();
 }
+
+std::string iDomSTATUS::getAllObjectsStateJSON() const
+{
+    std::stringstream st;
+    st << "{\n";
+    std::lock_guard<std::mutex> lock(m_lockGuard);
+    for (const auto &elm : m_stateMAP)
+    {
+        st << "  \"" << elm.first << "\": \"" << elm.second << "\",\n";
+    }
+    // shortcut solution for buderus
+    auto heating = useful_F::myStaticCtx->ptr_buderus->isHeatingActiv();
+    if (heating == true)
+    {
+        st << "  \"burnGas\": \"" << STATE::ACTIVE << "\",\n";
+        st << "  \"burnGasStartTime\": " << useful_F::myStaticCtx->ptr_buderus->getHeatingStartTime() << "\n";
+    }
+    else
+    {
+        st << "  \"burnGas\": \"" << STATE::DEACTIVE << "\"\n";
+    }
+    st << "}";
+    return st.str();
+}

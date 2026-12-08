@@ -31,7 +31,10 @@ TEST_F(command_state_Class_fixture, stateAll)
     EXPECT_CALL(*buderusMock.get(), getHeatingStartTime()).WillOnce(testing::Return(2));
     EXPECT_CALL(*buderusMock.get(), isHeatingActiv()).WillOnce(testing::Return(true));
     auto ret = test_command_state->execute(test_v,&test_context);
-    EXPECT_STREQ(ret.c_str(), "state: burnGas=ACTIVE burnGasStartTime=2 ");
+    EXPECT_THAT(ret, testing::HasSubstr("\"burnGas\": \"ACTIVE\""));
+    EXPECT_THAT(ret, testing::HasSubstr("\"burnGasStartTime\": 2"));
+    EXPECT_THAT(ret, testing::StartsWith("{"));
+    EXPECT_THAT(ret, testing::EndsWith("}"));
 }
 
 TEST_F(command_state_Class_fixture, stateGetOne)

@@ -12,7 +12,7 @@ std::string command_state::execute(std::vector<std::string> &v, thread_context *
 
         if (v[1] == "all")
         {
-            return context->main_iDomStatus->getAllObjectsStateString();
+            return context->main_iDomStatus->getAllObjectsStateJSON();
         }
         if (v[1] not_eq "all")
         {
