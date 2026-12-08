@@ -45,12 +45,12 @@ std::string command_sensor_history::execute(std::vector<std::string> &v, thread_
 std::string command_sensor_history::help() const
 {
     std::stringstream help;
-    help << "sensor_history [liczba] - historia wywołań czujników ruchu Satel\n\n";
+    help << "sensor history [liczba] - historia wywołań czujników ruchu Satel\n\n";
     help << "Parametry:\n";
     help << "\t(brak)          - ostatnie " << SatelSensorHistory::DEFAULT_LIMIT << " wpisów\n";
     help << "\t<liczba>        - ostatnie <liczba> wpisów\n\n";
     help << "Przykład:\n";
-    help << "\tsensor_history\n";
-    help << "\tsensor_history 50\n";
+    help << "\tsensor history\n";
+    help << "\tsensor history 50\n";
     return help.str();
 }

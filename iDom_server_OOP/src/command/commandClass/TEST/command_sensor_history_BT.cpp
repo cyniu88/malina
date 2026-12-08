@@ -59,7 +59,7 @@ public:
 
 private:
     std::unique_ptr<command_sensor_history> m_cmd{
-        std::make_unique<command_sensor_history>("sensor_history")};
+        std::make_unique<command_sensor_history>("sensor history")};
     thread_context m_ctx{};
     CONFIG_JSON    m_cfg{};
     std::string    m_tmpDir;
@@ -95,7 +95,7 @@ protected:
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, EmptyHistoryMessage)
 {
-    auto ret = run({"sensor_history"});
+    auto ret = run({"sensor history"});
     EXPECT_STREQ(ret.c_str(), "Brak zarejestrowanych wywołań czujników ruchu.");
 }
 
@@ -104,7 +104,7 @@ TEST_F(command_sensor_history_fixture, NonEmptyHistoryContainsEntry)
 {
     addEvent(12, "Salon");
 
-    auto ret = run({"sensor_history"});
+    auto ret = run({"sensor history"});
     EXPECT_THAT(ret, testing::HasSubstr("Historia wywołań czujników ruchu"));
     EXPECT_THAT(ret, testing::HasSubstr("Salon"));
     EXPECT_THAT(ret, testing::HasSubstr("ID: 12"));
@@ -121,7 +121,7 @@ TEST_F(command_sensor_history_fixture, DefaultLimit20)
             {}, [](int) { return std::string{}; });
     }
 
-    auto ret = run({"sensor_history"});
+    auto ret = run({"sensor history"});
     std::size_t count = 0;
     std::string::size_type pos = 0;
     while ((pos = ret.find("ID:", pos)) != std::string::npos) { ++count; ++pos; }
@@ -139,7 +139,7 @@ TEST_F(command_sensor_history_fixture, CustomLimit)
             {}, [](int) { return std::string{}; });
     }
 
-    auto ret = run({"sensor_history", "3"});
+    auto ret = run({"sensor history", "3"});
     std::size_t count = 0;
     std::string::size_type pos = 0;
     while ((pos = ret.find("ID:", pos)) != std::string::npos) { ++count; ++pos; }
@@ -149,7 +149,7 @@ TEST_F(command_sensor_history_fixture, CustomLimit)
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, InvalidParameter)
 {
-    auto ret = run({"sensor_history", "abc"});
+    auto ret = run({"sensor history", "abc"});
     EXPECT_THAT(ret, testing::HasSubstr("Nieprawidłowy parametr"));
 }
 
@@ -159,7 +159,7 @@ TEST_F(command_sensor_history_fixture, UnknownSensorDisplayed)
     history().processCycle(
         {99}, [](int) { return std::string("Nieznany czujnik"); });
 
-    auto ret = run({"sensor_history"});
+    auto ret = run({"sensor history"});
     EXPECT_THAT(ret, testing::HasSubstr("Nieznany czujnik"));
     EXPECT_THAT(ret, testing::HasSubstr("ID: 99"));
 }
@@ -171,7 +171,7 @@ TEST_F(command_sensor_history_fixture, ResultsSortedNewestFirst)
     addEvent(2, "Pokój2");
     addEvent(3, "Pokój3");
 
-    auto ret = run({"sensor_history"});
+    auto ret = run({"sensor history"});
 
     auto pos1 = ret.find("ID: 1)");
     auto pos2 = ret.find("ID: 2)");
@@ -189,6 +189,6 @@ TEST_F(command_sensor_history_fixture, ResultsSortedNewestFirst)
 TEST_F(command_sensor_history_fixture, HelpContainsDescription)
 {
     auto h = help();
-    EXPECT_THAT(h, testing::HasSubstr("sensor_history"));
+    EXPECT_THAT(h, testing::HasSubstr("sensor history"));
     EXPECT_THAT(h, testing::HasSubstr("historia"));
 }
