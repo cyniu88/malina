@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <chrono>
+#include <filesystem>
 #include <thread>
 
 #include "../iDomTools/test/iDomTools_fixture.h"
@@ -607,4 +609,31 @@ TEST_F(bit_fixture, light_room_statss_wrong_command_via_tcp)
     EXPECT_THAT(toCheck, testing::HasSubstr("END"));
 
     disconnectAndStop(s);
+}
+
+TEST_F(bit_fixture, sensor_history_command_via_tcp)
+{
+    const auto historyPath = std::filesystem::temp_directory_path() /
+                             ("bit_sensor_history_" +
+                              std::to_string(std::chrono::steady_clock::now()
+                                                 .time_since_epoch()
+                                                 .count()) +
+                              ".json");
+    test_context.main_house_room_handler->m_satelSensorHistory =
+        std::make_unique<SatelSensorHistory>(historyPath.string());
+    test_context.main_house_room_handler->m_satelSensorHistory->processCycle(
+        {123}, [](int) { return std::string("BIT test sensor"); });
+
+    const int s = connectAndLogin();
+    const std::string toCheck = send_receive(s, "sensor history", m_lastKey);
+
+    EXPECT_THAT(toCheck, testing::HasSubstr("Historia wywołań czujników ruchu"));
+    EXPECT_THAT(toCheck, testing::HasSubstr("BIT test sensor"));
+    EXPECT_THAT(toCheck, testing::HasSubstr("ID: 123"));
+
+    const std::string exitResponse = send_receive(s, "exit", m_lastKey);
+    EXPECT_THAT(exitResponse, testing::HasSubstr("END"));
+    disconnectAndStop(s);
+
+    std::filesystem::remove(historyPath);
 }

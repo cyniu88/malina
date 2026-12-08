@@ -18,24 +18,32 @@ std::string command_sensor_history::execute(std::vector<std::string> &v, thread_
     if (!context->main_house_room_handler->m_satelSensorHistory)
         return "Historia czujników nie jest zainicjalizowana.";
 
+    std::size_t parameterIndex = 1;
+    if (!v.empty() && v[0] == "sensor")
+    {
+        if (v.size() < 2 || v[1] != "history")
+            return "Nieprawidłowa komenda. Użyj: sensor history [liczba].";
+        parameterIndex = 2;
+    }
+
     std::size_t limit = SatelSensorHistory::DEFAULT_LIMIT;
 
-    if (v.size() > 1)
+    if (v.size() > parameterIndex)
     {
         try
         {
-            int parsed = std::stoi(v[1]);
+            int parsed = std::stoi(v[parameterIndex]);
             if (parsed < 1)
                 return "Podana liczba wpisów musi być większa od zera.";
             limit = static_cast<std::size_t>(parsed);
         }
         catch (const std::invalid_argument &)
         {
-            return "Nieprawidłowy parametr: " + v[1] + ". Podaj liczbę całkowitą.";
+            return "Nieprawidłowy parametr: " + v[parameterIndex] + ". Podaj liczbę całkowitą.";
         }
         catch (const std::out_of_range &)
         {
-            return "Nieprawidłowy parametr: " + v[1] + ". Liczba poza zakresem.";
+            return "Nieprawidłowy parametr: " + v[parameterIndex] + ". Liczba poza zakresem.";
         }
     }
 

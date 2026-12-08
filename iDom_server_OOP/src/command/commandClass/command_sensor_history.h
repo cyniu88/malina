@@ -8,8 +8,8 @@
  * Komenda zwracająca historię wywołań czujników ruchu Satel.
  *
  * Użycie:
- *   sensor_history           - ostatnie 20 wpisów
- *   sensor_history <liczba>  - ostatnie <liczba> wpisów
+ *   sensor history           - ostatnie 20 wpisów
+ *   sensor history <liczba>  - ostatnie <liczba> wpisów
  */
 class command_sensor_history : public command
 {
