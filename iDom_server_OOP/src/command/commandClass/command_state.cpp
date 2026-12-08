@@ -12,7 +12,9 @@ std::string command_state::execute(std::vector<std::string> &v, thread_context *
 
         if (v[1] == "all")
         {
-            return context->main_iDomStatus->getAllObjectsStateJSON();
+            if (v.size() > 2 && v[2] == "json")
+                return context->main_iDomStatus->getAllObjectsStateJSON();
+            return context->main_iDomStatus->getAllObjectsStateString();
         }
         if (v[1] not_eq "all")
         {
@@ -27,5 +29,6 @@ std::string command_state::help() const
 {
     std::stringstream help;
     help << "state all/<name> - show state" << std::endl;
+    help << "state all json   - show state as JSON" << std::endl;
     return help.str();
 }
