@@ -553,8 +553,8 @@ Format: spacja jako separator tokenów, np. `MPD start 3`
 | `recuperator` | `recuperator set speed <speed>` | Ustaw prędkość: `away/low/medium/high` |
 | `recuperator` | `recuperator set away [<czas> <jednostka>]` | Tryb away |
 | `recuperator` | `recuperator set boost <czas> <jednostka>` | Tryb boost |
-| `sensor_history` | `sensor_history` | Historia wywołań czujników ruchu (ostatnie 20) |
-| `sensor_history` | `sensor_history <liczba>` | Historia wywołań czujników ruchu (ostatnie `<liczba>`) |
+| `sensor` | `sensor history` | Historia wywołań czujników ruchu (ostatnie 20) |
+| `sensor` | `sensor history <liczba>` | Historia wywołań czujników ruchu (ostatnie `<liczba>`) |
 
 ### Polecenia ROOT (commandHandlerRoot) – dodatkowe
 
@@ -874,7 +874,7 @@ Dane zdarzenia:
 | `src/SATEL_INTEGRA/satel_sensor_history.cpp` | Implementacja: `processCycle()`, `getHistoryText()`, `load()`, `save()` |
 | `src/HOUSE/house_room_handler.h/.cpp` | Nowe metody `beginSatelCycle()`, `endSatelCycle()` i pole `m_satelSensorHistory` |
 | `src/SATEL_INTEGRA/satel_integra_handler.cpp` | Wywołanie `beginSatelCycle()` / `endSatelCycle()` wokół pętli bitowej |
-| `src/command/commandClass/command_sensor_history.h/.cpp` | Klasa komendy `sensor_history` |
+| `src/command/commandClass/command_sensor_history.h/.cpp` | Klasa komendy `sensor history` |
 | `src/command/commandhandler.cpp` | Rejestracja komendy w mapie komend |
 
 ### Miejsce przechowywania historii
@@ -906,17 +906,17 @@ Format pliku:
 
 Plik jest nadpisywany po każdym nowym zdarzeniu. Historia przechowuje maksymalnie 1000 ostatnich wpisów.
 
-### Komenda `sensor_history`
+### Komenda `sensor history`
 
 | Polecenie | Opis |
 |---|---|
-| `sensor_history` | Ostatnie 20 wywołań czujników ruchu |
-| `sensor_history <liczba>` | Ostatnie `<liczba>` wywołań |
+| `sensor history` | Ostatnie 20 wywołań czujników ruchu |
+| `sensor history <liczba>` | Ostatnie `<liczba>` wywołań |
 
 Przykładowe wywołanie:
 
 ```
-sensor_history
+sensor history
 ```
 
 Przykładowa odpowiedź:
@@ -965,7 +965,7 @@ Testy jednostkowe i integracyjne dodane w:
 | Plik | Zakres testów |
 |---|---|
 | `src/SATEL_INTEGRA/BT/satel_sensor_history_BT.cpp` | 12 testów klasy `SatelSensorHistory` |
-| `src/command/commandClass/TEST/command_sensor_history_BT.cpp` | 8 testów komendy `sensor_history` |
+| `src/command/commandClass/TEST/command_sensor_history_BT.cpp` | 8 testów komendy `sensor history` |
 
 Testy korzystają z Google Test / Google Mock, plików tymczasowych (`/tmp/`) i nie wymagają połączenia z centralą Satel.
 
