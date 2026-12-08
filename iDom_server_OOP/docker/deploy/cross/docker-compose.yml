@@ -1,11 +1,19 @@
-version: '2.2'
-
 services:
-  rpi-crosscompile:
-    build: .
-    container_name: rpi-cross-compiler
+  arm64-builder:
+    image: idom-arm64-builder:bookworm
+    platform: linux/arm64
+    build:
+      context: .
+      dockerfile: Dockerfile
     volumes:
-      - /mnt/e/inne/PROGRAMOWANIE/malina/iDom_server_OOP:/workspace:cached
-    working_dir: /workspace
-    tty: true
-    stdin_open: true
+      - type: bind
+        source: ../../../..
+        target: /workspace
+    working_dir: /workspace/iDom_server_OOP
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      BUILD_JOBS: "${BUILD_JOBS:-12}"
+      HOME: /tmp
+    command:
+      - bash
+      - docker/deploy/cross/build-arm64.sh
