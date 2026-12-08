@@ -88,19 +88,50 @@ sudo apt-get install \
 
 ## 3. Budowanie projektu
 
-Projekt używa CMake z katalogiem budowania in-source (budowanie odbywa się w katalogu projektu).
+Projekt używa CMake. Używaj osobnego katalogu builda dla każdej platformy,
+żeby nie mieszać ustawień kompilatora i architektury.
+
+### Build natywny (na Raspberry Pi lub laptopie)
+
+W katalogu `iDom_server_OOP`:
 
 ```bash
-# Konfiguracja (jeśli jeszcze nie wykonana)
-cd /home/pi/programowanie/malina/iDom_server_OOP
-cmake .
-
-# Kompilacja (automatycznie wykrywa liczbę rdzeni)
-make -j$(nproc)
+cmake -S . -B build-native
+cmake --build build-native --parallel "$(nproc)"
 
 # Wynikowy plik wykonywalny:
-# ./iDom_server-CMAKE
+# ./build-native/iDom_server-CMAKE
 ```
+
+### Build ARM64 na laptopie (Docker + QEMU)
+
+Możesz zbudować wersję dla 64-bitowego Raspberry Pi OS/Debiana Bookworm na
+laptopie x86-64, używając kontenera ARM64. Wymaga to Docker Compose v2 oraz
+emulacji ARM64 przez QEMU/binfmt. Test emulacji:
+
+```bash
+docker run --rm --platform linux/arm64 arm64v8/debian:bookworm uname -m
+# Oczekiwany wynik: aarch64
+```
+
+Uruchom build z katalogu głównego repozytorium (tego, który zawiera
+`iDom_server_OOP`):
+
+```bash
+bash iDom_server_OOP/docker/deploy/cross/start.sh
+```
+
+Przy pierwszym uruchomieniu skrypt zbuduje obraz buildera z zależnościami.
+Następne buildy użyją lokalnego obrazu i nie będą instalować bibliotek ponownie.
+Domyślnie kompilacja używa 12 zadań równolegle; ustaw `BUILD_JOBS`, aby zmienić
+wartość. Wynik ARM64 zapisuje się do
+`iDom_server_OOP/docker/deploy/cross/build-arm64/iDom_server-CMAKE`.
+Szczegóły i diagnostyka znajdują się w
+[instrukcji lokalnego builda ARM64](docker/deploy/cross/README.md).
+
+Kontener ARM64 jest emulowany przez QEMU, więc kompilacja może być wolniejsza
+niż natywna. Zbudowana aplikacja wymaga 64-bitowego systemu na Raspberry Pi;
+nie uruchomi się na 32-bitowym Raspberry Pi OS.
 
 ### Flagi kompilatora
 - `-O3` – maksymalna optymalizacja
