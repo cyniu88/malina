@@ -597,7 +597,24 @@ std::string iDomTOOLS::getTemperatureString()
 std::optional<std::string> iDomTOOLS::getSmog()
 {
     std::string addres = "https://api.gios.gov.pl/pjp-api/v1/rest/data/getData/20320";
-    std::string readBuffer = useful_F_libs::httpPost(addres, 20);
+    
+    // Retry up to 2 times with 30 second timeout each
+    std::string readBuffer;
+    for (int attempt = 1; attempt <= 2; ++attempt)
+    {
+        readBuffer = useful_F_libs::httpPost(addres, 30);
+        if (!readBuffer.empty())
+        {
+            break;  // Success, exit retry loop
+        }
+        if (attempt < 2)
+        {
+            log_file_mutex.mutex_lock();
+            log_file_cout << WARNING << "getSmog() attempt " << attempt << " failed, retrying..." << std::endl;
+            log_file_mutex.mutex_unlock();
+        }
+    }
+    
     std::optional<std::string> ret;
 
     try
@@ -618,7 +635,7 @@ std::optional<std::string> iDomTOOLS::getSmog()
     catch (...)
     {
         log_file_mutex.mutex_lock();
-        log_file_cout << CRITICAL << "wyjatek substr() e getSmog()  return: " << useful_F_libs::stringToHex(readBuffer) << " size: " << readBuffer.size() << std::endl;
+        log_file_cout << CRITICAL << "wyjatek w getSmog() - response size: " << readBuffer.size() << " content: " << readBuffer.substr(0, 200) << std::endl;
         log_file_mutex.mutex_unlock();
         return std::nullopt;
     }
