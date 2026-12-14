@@ -119,6 +119,15 @@ TEST_F(command_sensor_history_fixture, SensorAllCountsEveryOccurrenceByRoomName)
     EXPECT_EQ(counts.at("Kuchnia"), 12);
 }
 
+TEST_F(command_sensor_history_fixture, SensorAllReturnsIndentedJson)
+{
+    addEvent(1, "Salon");
+
+    const auto ret = run({"sensor", "all"});
+
+    EXPECT_THAT(ret, testing::HasSubstr("\n    \"Salon\": 1\n"));
+}
+
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, NonEmptyHistoryContainsEntry)
 {

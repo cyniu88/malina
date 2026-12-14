@@ -34,7 +34,7 @@ std::string command_sensor_history::execute(std::vector<std::string> &v, thread_
             for (const auto &[roomName, count] :
                  context->main_house_room_handler->m_satelSensorHistory->getSensorCounts())
                 result[roomName] = count;
-            return result.dump();
+            return result.dump(4);
         }
 
         if (v[1] != "history")
