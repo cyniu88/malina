@@ -114,6 +114,15 @@ std::vector<SatelSensorEvent> SatelSensorHistory::getHistory(std::size_t limit) 
     return result;
 }
 
+std::map<std::string, std::size_t> SatelSensorHistory::getSensorCounts() const
+{
+    std::scoped_lock lk(m_mutex);
+    std::map<std::string, std::size_t> counts;
+    for (const auto &event : m_events)
+        ++counts[event.sensor_name];
+    return counts;
+}
+
 std::string SatelSensorHistory::getHistoryText(std::size_t limit) const
 {
     auto events = getHistory(limit);

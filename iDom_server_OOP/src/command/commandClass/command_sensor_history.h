@@ -10,6 +10,7 @@
  * Użycie:
  *   sensor history           - ostatnie 20 wpisów
  *   sensor history <liczba>  - ostatnie <liczba> wpisów
+ *   sensor all               - liczba wywołań dla każdego pokoju w JSON
  */
 class command_sensor_history : public command
 {

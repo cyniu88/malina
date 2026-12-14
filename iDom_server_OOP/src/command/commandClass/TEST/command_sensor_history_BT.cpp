@@ -99,6 +99,26 @@ TEST_F(command_sensor_history_fixture, EmptyHistoryMessage)
     EXPECT_STREQ(ret.c_str(), "Brak zarejestrowanych wywołań czujników ruchu.");
 }
 
+TEST_F(command_sensor_history_fixture, SensorAllReturnsEmptyJsonObjectForEmptyHistory)
+{
+    auto ret = run({"sensor", "all"});
+    EXPECT_EQ(nlohmann::json::parse(ret), nlohmann::json::object());
+}
+
+TEST_F(command_sensor_history_fixture, SensorAllCountsEveryOccurrenceByRoomName)
+{
+    for (int i = 0; i < 25; ++i)
+        addEvent(i + 1, i % 2 == 0 ? "Salon" : "Kuchnia");
+
+    const auto ret = run({"sensor", "all"});
+    const auto counts = nlohmann::json::parse(ret);
+
+    ASSERT_TRUE(counts.is_object());
+    ASSERT_EQ(counts.size(), 2u);
+    EXPECT_EQ(counts.at("Salon"), 13);
+    EXPECT_EQ(counts.at("Kuchnia"), 12);
+}
+
 // ---------------------------------------------------------------------------
 TEST_F(command_sensor_history_fixture, NonEmptyHistoryContainsEntry)
 {
@@ -190,5 +210,6 @@ TEST_F(command_sensor_history_fixture, HelpContainsDescription)
 {
     auto h = help();
     EXPECT_THAT(h, testing::HasSubstr("sensor history"));
+    EXPECT_THAT(h, testing::HasSubstr("sensor all"));
     EXPECT_THAT(h, testing::HasSubstr("historia"));
 }

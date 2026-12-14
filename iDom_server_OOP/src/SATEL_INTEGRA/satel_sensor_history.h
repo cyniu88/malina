@@ -6,6 +6,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -60,6 +61,11 @@ public:
      * Zwraca ostatnie `limit` zdarzeń, posortowane od najnowszego.
      */
     std::vector<SatelSensorEvent> getHistory(std::size_t limit = DEFAULT_LIMIT) const;
+
+    /**
+     * Zwraca liczbę zdarzeń pogrupowanych według nazwy pokoju.
+     */
+    std::map<std::string, std::size_t> getSensorCounts() const;
 
     /**
      * Zwraca sformatowany tekst historii (do zwrotu przez komendę).

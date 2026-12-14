@@ -555,6 +555,7 @@ Format: spacja jako separator tokenów, np. `MPD start 3`
 | `recuperator` | `recuperator set boost <czas> <jednostka>` | Tryb boost |
 | `sensor` | `sensor history` | Historia wywołań czujników ruchu (ostatnie 20) |
 | `sensor` | `sensor history <liczba>` | Historia wywołań czujników ruchu (ostatnie `<liczba>`) |
+| `sensor` | `sensor all` | Liczba wywołań dla każdego pokoju w formacie JSON |
 
 ### Polecenia ROOT (commandHandlerRoot) – dodatkowe
 
@@ -906,12 +907,13 @@ Format pliku:
 
 Plik jest nadpisywany po każdym nowym zdarzeniu. Historia przechowuje maksymalnie 1000 ostatnich wpisów.
 
-### Komenda `sensor history`
+### Komendy `sensor history` i `sensor all`
 
 | Polecenie | Opis |
 |---|---|
 | `sensor history` | Ostatnie 20 wywołań czujników ruchu |
 | `sensor history <liczba>` | Ostatnie `<liczba>` wywołań |
+| `sensor all` | Liczba wszystkich zapisanych wywołań dla każdej nazwy pokoju, jako obiekt JSON |
 
 Przykładowe wywołanie:
 
@@ -942,6 +944,16 @@ Gdy ID czujnika nie jest znane w konfiguracji pokoi:
 06.12.2026 08:42:15 - Nieznany czujnik (ID: 99)
 ```
 
+Przykładowe wywołanie `sensor all` zwraca nazwę każdego pokoju z liczbą
+zarejestrowanych dla niego zdarzeń:
+
+```json
+{"Korytarz": 1, "Kuchnia": 1, "Salon": 2}
+```
+
+Wyniki obejmują całą przechowywaną historię (maksymalnie 1000 ostatnich
+zdarzeń), a pusta historia zwraca pusty obiekt `{}`.
+
 ### Mapowanie ID czujnika na nazwę
 
 Mapa `m_satelIdMap` w `house_room_handler` jest budowana podczas wczytywania `bulb_config.json`. Każde pole `satelSensorID` tablicy w sekcji pokoju mapuje numery wejść centrali na obiekt `ROOM`. Pole `m_name` obiektu `ROOM` jest nazwą pokoju wyświetlaną w historii.
@@ -965,7 +977,7 @@ Testy jednostkowe i integracyjne dodane w:
 | Plik | Zakres testów |
 |---|---|
 | `src/SATEL_INTEGRA/BT/satel_sensor_history_BT.cpp` | 12 testów klasy `SatelSensorHistory` |
-| `src/command/commandClass/TEST/command_sensor_history_BT.cpp` | 8 testów komendy `sensor history` |
+| `src/command/commandClass/TEST/command_sensor_history_BT.cpp` | Testy komend `sensor history` i `sensor all` |
 
 Testy korzystają z Google Test / Google Mock, plików tymczasowych (`/tmp/`) i nie wymagają połączenia z centralą Satel.
 
