@@ -11,9 +11,13 @@
 #include "commandClass/command_voice.h"
 #include "commandClass/command_shed.h"
 #include "commandClass/command_recuperator.h"
+#include "commandClass/command_gateway.h"
 
 CommandHandlerMQTT::CommandHandlerMQTT()
 {
+    std::unique_ptr<command> gateway(new command_gateway("gateway"));
+    commandMap.insert(std::make_pair(gateway->getCommandName(), std::move(gateway)));
+    
     std::unique_ptr<command> r_433MHz(new command_433MHz("433MHz"));
     commandMap.insert(std::make_pair(r_433MHz->getCommandName(), std::move(r_433MHz)));
 
